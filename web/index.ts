@@ -77,6 +77,34 @@ export class ScanalyzersView {
       else this.back = clamp(this.back + Math.sign(e.deltaY) * Math.max(1, Math.round(20 / Z.row)), 0, Math.max(0, scan.history.length - 10));
       this.dirty = true;
     }, { passive: false });
+    // a finger (touch audit, 2026-12-12): one drags the history back and forth, two pinch to zoom as Ctrl+wheel does
+    const fingers = new Map<number, [number, number]>();
+    let drag: { y: number; back: number } | null = null, pinch: { d: number; row: number; lo: number; hi: number; cents: number } | null = null;
+    const gap = () => { const [a, b] = [...fingers.values()]; return Math.hypot(b[0] - a[0], b[1] - a[1]) || 1; };
+    this.el.addEventListener('pointerdown', (e) => {
+      const c = (e.target as HTMLElement).closest<HTMLCanvasElement>('.sz-hist');
+      if (!c || e.pointerType === 'mouse') return;
+      c.setPointerCapture(e.pointerId);
+      fingers.set(e.pointerId, [e.clientX, e.clientY]);
+      if (fingers.size === 2) { drag = null; pinch = { d: gap(), row: Z.row, lo: Z.lo, hi: Z.hi, cents: Z.cents }; }
+      else if (fingers.size === 1) drag = { y: e.clientY, back: this.back };
+    });
+    this.el.addEventListener('pointermove', (e) => {
+      if (!fingers.has(e.pointerId)) return;
+      fingers.set(e.pointerId, [e.clientX, e.clientY]);
+      const c = e.target as HTMLCanvasElement;
+      if (pinch && fingers.size >= 2) {
+        Object.assign(Z, { row: pinch.row, lo: pinch.lo, hi: pinch.hi, cents: pinch.cents });
+        const [a, b] = [...fingers.values()], r = c.getBoundingClientRect();
+        this.zoomBy(gap() / pinch.d, c, ((a[0] + b[0]) / 2 - r.left) / (r.width || 1));
+      } else if (drag) {
+        this.back = clamp(drag.back + Math.round((e.clientY - drag.y) / Math.max(1, Z.row)), 0, Math.max(0, scan.history.length - 10));
+        this.dirty = true;
+      }
+    });
+    const lift = (e: PointerEvent) => { if (!fingers.delete(e.pointerId)) return; if (fingers.size < 2) pinch = null; if (!fingers.size) drag = null; };
+    this.el.addEventListener('pointerup', lift);
+    this.el.addEventListener('pointercancel', lift);
     this.el.addEventListener('click', (e) => {
       const k = (e.target as HTMLElement).closest<HTMLButtonElement>('[data-sz-slow], [data-sz-3d]');
       if (!k) return;
@@ -93,10 +121,14 @@ export class ScanalyzersView {
 
   /** Ctrl+wheel / pinch: in (up, apart) or out; time everywhere, the keys or the cents about the pointer */
   private zoom(e: WheelEvent): void {
-    const f = Math.exp(-clamp(e.deltaY, -60, 60) * 0.01);
-    Z.row = clamp(Z.row * f, 0.5, 24);
     const c = e.target as HTMLCanvasElement;
-    const fx = clamp(e.offsetX / (c.clientWidth || 1), 0, 1);
+    this.zoomBy(Math.exp(-clamp(e.deltaY, -60, 60) * 0.01), c, e.offsetX / (c.clientWidth || 1));
+  }
+
+  /** in by `f` (> 1) or out, about `fx` of the way across `c` */
+  private zoomBy(f: number, c: HTMLCanvasElement, fx: number): void {
+    fx = clamp(fx, 0, 1);
+    Z.row = clamp(Z.row * f, 0.5, 24);
     if (c.dataset.szHist === 'notes') {
       const mid = Z.lo + fx * (Z.hi - Z.lo);
       const span = clamp((Z.hi - Z.lo) / f, 6, Z0.hi - Z0.lo);

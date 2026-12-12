@@ -23,7 +23,7 @@
   background: rgba(255, 255, 255, 0.04); border: 1px solid rgba(255, 255, 255, 0.14); box-shadow: none;
 }
 .sz-mod .sz-screen { background: rgba(255, 255, 255, 0.04); box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.14); }
-.sz-mod .sz-hist { flex: 1 1 auto; min-height: 0; cursor: ns-resize; }
+.sz-mod .sz-hist { flex: 1 1 auto; min-height: 0; cursor: ns-resize; touch-action: none; }
 .sz-mod .sz-tuner { flex: none; height: 58px; }
 .sz-mod .sz-shape { flex: none; height: 120px; }
 /* the beat in the bar: four lamps, the downbeat red */
