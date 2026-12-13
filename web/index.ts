@@ -1,17 +1,20 @@
 /*! Copyright (c) 2016 Tony Kuzub, contributor and maintainer (i@like.audio). Licensed under the Apache License, Version 2.0 (http://www.apache.org/licenses/LICENSE-2.0). Ward-Beck Systems is a trademark (Ward-Beck.com - Ward-Beck.ca). */
 /**
- * SCANALYZERS: the Scanalyzer's song analyzer (APK.audio SCANALYZER.Like.audio, Song Glide) as a rack, live,
- * on what the XTM meters. Song Glide's rows each get a module, and the guitar tuner one more (a rack of ten):
- *   CM-1 CHORDS  3 units  the key, the chord now; history: the 12 pitch classes and each chord change
- *   CM-2 NOTES   3 units  the sounding notes; history: up to five voice lines over a keyboard
- *   CM-3 RHYTHM  2 units  the tempo and the beat in the bar; history: the attacks, beats and bars
- *   CM-4 GUITAR  2 units  the tuner (nearest note, cents) and the chord's shape; history: the cents
- * SLOW on CM-1 (user, 2026-12-04: "a slower version or less detailed drawing one … with a probability"): the
- * history a chord guess each 2 s (the windows' pitch classes summed), the likeliest three and how likely each is.
- * Each history runs down from the top (newest), 0.1 s a step; the wheel goes back through 5 minutes,
- * Ctrl+wheel (a trackpad pinch) zooms: time on all four together, and across NOTES (the keys) and the
- * GUITAR cents about the pointer; a double-click comes back to now, unzoomed. The analysis is engine.ts / glide.ts.
- * One file per module (CM-1.ts … CM-7.ts), the parts they share in kit.ts; this file the rack.
+ * SCANALYZERS: the Scanalyzer's song analyzer (APK.audio SCANALYZER.Like.audio, Song Glide) as a rack, live on what
+ * the XTM meters. Each row of Song Glide is a module, and the guitar tuner is one more (a rack of ten):
+ * - CM-1 CHORDS, 3 units: the key and the chord now. History: the 12 pitch classes and each chord change.
+ * - CM-2 NOTES, 3 units: the notes that sound. History: max. five voice lines over a keyboard.
+ * - CM-3 RHYTHM, 2 units: the tempo and the beat in the bar. History: the attacks, the beats and the bars.
+ * - CM-4 GUITAR, 2 units: the tuner (the nearest note and its cents) and the shape of the chord. History: the cents.
+ * - CM-5 SPECTRUM, CM-6 WATERFALL, CM-7 ASSAY: the second rack.
+ * SLOW on CM-1 (user, 2026-12-04: "a slower version or less detailed drawing one … with a probability"): the history
+ * shows a chord guess each 2 s (the sum of the windows' pitch classes), the likeliest three and their probabilities.
+ * Each history goes down from the top (the newest), 0.1 s for each step. The wheel goes back through 5 minutes.
+ * Ctrl+wheel (a trackpad pinch) zooms: the time on all modules together, and across NOTES (the keys) and the GUITAR
+ * cents about the pointer. A double click goes back to now, without zoom.
+ * Why: the user asked for the Scanalyzer's data tools in the XTM (user, 2026-12-05: "all of them in the data
+ * scanalizers"). The analysis is in engine.ts and glide.ts. Each module has one file (CM-1.ts … CM-7.ts), and the
+ * shared parts are in kit.ts. This file is the rack. Used by: the XTM src/app.ts.
  */
 import { audio } from '../../src/audio/audio-engine';
 import { scan } from './scan';
@@ -21,42 +24,50 @@ import { ascii, clamp, dotMatrix, sized, Z, Z0 } from './kit';
 import { BLOCK, drawChords, drawGuesses, sumChroma } from '../CM-1.WBSps.ca/web/CM-1';
 import { drawNotes } from '../CM-2.WBSps.ca/web/CM-2';
 import { drawRhythm } from '../CM-3.WBSps.ca/web/CM-3';
-import { FaceBall, faceBallFace } from '../../Visualizers.WBSps.ca/web/faceball';
+import { FaceBall, faceBallFace } from '../../src/modules/faceball';
 import { drawCents, drawShape, drawTuner, tuning } from '../CM-4.WBSps.ca/web/CM-4';
 import { drawSpectrum, hzText } from '../CM-5.WBSps.ca/web/CM-5';
 import { drawRidges, drawWaterfall } from '../CM-6.WBSps.ca/web/CM-6';
 import { drawAssay } from '../CM-7.WBSps.ca/web/CM-7';
 
+/** The localStorage key of SLOW on CM-1. */
 const SLOW_KEY = 'xtm.sz.slow';
+/** True when SLOW is on. Why: CM-1 then shows the chord guesses. */
 let slow = (() => { try { return localStorage.getItem(SLOW_KEY) === '1'; } catch { return false; } })();
-/** CM-6: the waterfall flat (the Scanalyzer's Sunset spectrogram) or as ridgelines (its 3d spectrum) */
+/** The localStorage key of 3D on CM-6: the waterfall flat (the Scanalyzer's Sunset spectrogram) or as ridgelines (its 3D spectrum). */
 const RIDGE_KEY = 'xtm.sz.3d';
+/** True when 3D is on CM-6. */
 let ridge = (() => { try { return localStorage.getItem(RIDGE_KEY) === '1'; } catch { return false; } })();
 
+/** The id of a module in the rack. */
 type ModId = 'chords' | 'notes' | 'rhythm' | 'guitar' | 'spectrum' | 'waterfall' | 'assay';
+/** The modules of the two racks: id, model number, name, width in units and the widths of its screens. Why: slot builds each module from it. */
 const MODS: { id: ModId; model: string; does: string; units: number; screens: number[] }[] = [
   { id: 'chords', model: 'CM-1', does: 'CHORDS', units: 3, screens: [8, 8] },
   { id: 'notes', model: 'CM-2', does: 'NOTES', units: 3, screens: [17] },
   { id: 'rhythm', model: 'CM-3', does: 'RHYTHM', units: 2, screens: [9] },
   { id: 'guitar', model: 'CM-4', does: 'GUITAR', units: 2, screens: [9] },
-  // the Scanalyzer's other data tools (user, 2026-12-05: "all of them in the data scanalizers"), a second rack of ten
+  // The Scanalyzer's other data tools (user, 2026-12-05: "all of them in the data scanalizers"): a second rack of ten.
   { id: 'spectrum', model: 'CM-5', does: 'SPECTRUM', units: 4, screens: [9] },
   { id: 'waterfall', model: 'CM-6', does: 'WATERFALL', units: 4, screens: [9] },
   { id: 'assay', model: 'CM-7', does: 'ASSAY', units: 2, screens: [9] },
 ];
 
+/** The SCANALYZERS racks: the modules, their screens, the scroll and zoom of the history. Why: app.ts makes one. */
 export class ScanalyzersView {
-  /** windows back from now (the wheel); 0 = live */
+  /** The number of windows back from now (the wheel); 0 = live. */
   private back = 0;
   private dirty = true;
   private screens = new Map<string, string>();
-  /** what is on the beat lamps, the tuner and the chord box now (drawn again only on a change) */
+  /** What the beat lamps, the tuner and the chord box show now (drawn again only after a change). */
   private beat = -2;
   private drawn = { tuner: '', shape: '' };
+  /** Keeps the container. Why: build fills it. */
   constructor(private el: HTMLElement) {}
 
+  /** Builds the racks and connects the lazy analysis, the wheel, the fingers, the keys and the double click. Why: app.ts calls it once. */
   build(): this {
-    // lazy: the metered blocks go to the analysis only while the rack is on screen (the tap off, the worker ended)
+    // Lazy: the metered blocks go to the analysis only while the rack is on the screen (else the tap is off and the worker ended).
     const tap = (l: Float32Array, r: Float32Array, rate: number) => scan.push(l, r, rate);
     const frames = new ShownFrames(() => { if (!this.dirty) return; this.dirty = false; this.paint(); });
     onShown(this.el, (on) => {
@@ -65,8 +76,8 @@ export class ScanalyzersView {
     });
     frames.watch(this.el);
     scan.onChange(() => { this.dirty = true; });
-    // CM-10 4D FACE BALL (Visualizers.WBSps.ca) beside the music modules whenever their rack has 3 blanks free
-    // (user, 2026-12-08); a spare (rack-ratio.ts): it stands only in the blanks' room
+    // CM-10 4D FACE BALL (Visualizers.WBSps.ca, through the shell src/modules/faceball.ts) beside the music modules
+    // when their rack has 3 free blanks (user, 2026-12-08). It is a spare (rack-ratio.ts): it uses only the blanks' room.
     this.el.innerHTML = `<div class="wbs-bay ir-bay sz-bay">${MODS.map((m) => this.slot(m) + (m.id === 'guitar' ? `<div class="ir-slot sz-slot sz-spare" data-rack-spare data-rack-units="3" style="display:none;width:525px;min-width:525px">${faceBallFace()}</div>` : '')).join('')}</div>`;
     const ball = this.el.querySelector<HTMLCanvasElement>('.sz-spare canvas');
     if (ball) new FaceBall(ball);
@@ -77,7 +88,7 @@ export class ScanalyzersView {
       else this.back = clamp(this.back + Math.sign(e.deltaY) * Math.max(1, Math.round(20 / Z.row)), 0, Math.max(0, scan.history.length - 10));
       this.dirty = true;
     }, { passive: false });
-    // a finger (touch audit, 2026-12-12): one drags the history back and forth, two pinch to zoom as Ctrl+wheel does
+    // Fingers (touch audit, 2026-12-12): one finger drags the history back and forth; two fingers pinch to zoom, as Ctrl+wheel does.
     const fingers = new Map<number, [number, number]>();
     let drag: { y: number; back: number } | null = null, pinch: { d: number; row: number; lo: number; hi: number; cents: number } | null = null;
     const gap = () => { const [a, b] = [...fingers.values()]; return Math.hypot(b[0] - a[0], b[1] - a[1]) || 1; };
@@ -119,13 +130,13 @@ export class ScanalyzersView {
     return this;
   }
 
-  /** Ctrl+wheel / pinch: in (up, apart) or out; time everywhere, the keys or the cents about the pointer */
+  /** Zooms for Ctrl+wheel: in (up) or out. The time on all modules, and the keys or the cents about the pointer. Why: the user looks closely at the history. */
   private zoom(e: WheelEvent): void {
     const c = e.target as HTMLCanvasElement;
     this.zoomBy(Math.exp(-clamp(e.deltaY, -60, 60) * 0.01), c, e.offsetX / (c.clientWidth || 1));
   }
 
-  /** in by `f` (> 1) or out, about `fx` of the way across `c` */
+  /** Zooms in by `f` (> 1) or out, about the position `fx` (0 … 1) across `c`. Why: the wheel and the pinch use it. */
   private zoomBy(f: number, c: HTMLCanvasElement, fx: number): void {
     fx = clamp(fx, 0, 1);
     Z.row = clamp(Z.row * f, 0.5, 24);
@@ -138,6 +149,7 @@ export class ScanalyzersView {
     this.dirty = true;
   }
 
+  /** Gives the HTML of one module in its rack slot. Why: build puts each module of MODS in the rack. */
   private slot(m: (typeof MODS)[number]): string {
     const w = 175 * m.units;
     const lamps = m.id === 'rhythm' ? `<div class="sz-lamps">${[1, 2, 3, 4].map((n) => `<i data-sz-beat="${n - 1}"><b>${n}</b></i>`).join('')}</div>` : '';
@@ -159,6 +171,7 @@ export class ScanalyzersView {
       </section></div>`;
   }
 
+  /** Writes a text on a red screen, only when it changes. Why: a dot-matrix SVG is costly to build. */
   private screen(key: string, text: string, cols: number): void {
     if (this.screens.get(key) === text) return;
     this.screens.set(key, text);
@@ -166,20 +179,21 @@ export class ScanalyzersView {
     if (el) el.innerHTML = dotMatrix(text, cols);
   }
 
+  /** Draws the screens, the beat lamps, each history, the tuner and the chord box. Why: the frame loop calls it after each change. */
   private paint(): void {
     const h = scan.history;
-    this.back = Math.min(this.back, Math.max(0, h.length - 10)); // the history purged under a scroll-back
+    this.back = Math.min(this.back, Math.max(0, h.length - 10)); // The purge can remove history during a scroll-back.
     const live = this.back === 0;
     const end = h.length - this.back;
     const now = h[end - 1];
     const ago = live ? '' : `-${((this.back * 0.1) | 0)}S`;
-    // the screens: now, or the moment at the top of the history when scrolled back
+    // The screens: now, or the moment at the top of the history after a scroll back.
     this.screen('chords0', ago || ascii(scan.key?.name ?? '--'), 8);
-    // SLOW: the guess of the 2 s up to the top of the history, and how likely
+    // SLOW: the guess of the 2 s up to the top of the history, and its probability.
     const guess = slow ? chordOdds(sumChroma(h, Math.max(0, end - BLOCK), end))[0] : undefined;
     this.screen('chords1', slow ? (guess ? `${ascii(guess.name)} ${Math.round(guess.p * 100)}%` : '--') : ascii(now?.chord ?? '--'), slow ? 10 : 8);
-    // every voice in its own place, three characters each (user, 2026-12-05: "always be 3 chars so they dont bounce
-    // around"): D3 and C#3 the same width, a quiet voice blank
+    // Each voice in its own place, three characters each (user, 2026-12-05: "always be 3 chars so they dont bounce
+    // around"). D3 and C#3 have the same width. A quiet voice is blank.
     const voices = now ? [...now.voices] : [];
     const notes = Array.from({ length: VOICES }, (_, k) => { const v = voices[k]; return (v === undefined || isNaN(v) ? '' : ascii(noteName(v))).padEnd(3).slice(0, 3); });
     this.screen('notes0', notes.some((n) => n.trim()) ? notes.join(' ') : '--', VOICES * 4 - 1);
@@ -195,7 +209,7 @@ export class ScanalyzersView {
       this.beat = beat;
       this.el.querySelectorAll<HTMLElement>('[data-sz-beat]').forEach((b) => b.classList.toggle('sz-on', Number(b.dataset.szBeat) === beat));
     }
-    const rows = h.slice(Math.max(0, end - Math.ceil(800 / Z.row)), end).reverse(); // newest first
+    const rows = h.slice(Math.max(0, end - Math.ceil(800 / Z.row)), end).reverse(); // The newest first.
     for (const c of this.el.querySelectorAll<HTMLCanvasElement>('canvas[data-sz-hist]')) {
       const g = sized(c);
       if (!g) continue;
@@ -208,7 +222,7 @@ export class ScanalyzersView {
       else if (id === 'assay') drawAssay(g, rows);
       else drawCents(g, rows);
     }
-    // the tuner and the chord box drawn again only when what they show (or their size, or the theme) changed
+    // Draw the tuner and the chord box again only when their content, their size or the theme changed.
     const look = `${document.documentElement.className}|${document.body.className}`;
     const tuner = this.el.querySelector<HTMLCanvasElement>('canvas[data-sz-tuner]');
     const tk = tuner && `${look}|${tuner.clientWidth}x${tuner.clientHeight}|${t ? `${t.note}${t.cents}/${t.string}` : ''}`;

@@ -21,9 +21,34 @@ when wide enough) and the GUITAR cents about the pointer; a double-click returns
 thread; there `web/engine.ts` analyses a window of 8192 samples every 0.1 s. The worker runs only while the rack is on
 screen; the history kept stays. `web/glide.ts` is the analysis; each module its own repo, mounted here as `CM-1.WBSps.ca/` CHORDS … `CM-7.WBSps.ca/` ASSAY (CM = Computer Module, software only; its drawing in `web/CM-n.ts`), the parts they share in `web/kit.ts`; `web/index.ts` assembles the rack; `web/scanalyzers.css`.
 
+## API
+
+The racks use no Tap API. They read the blocks that the XTM meters (`XtmAudioEngine.blockTaps`).
+
+## Files
+
+| File | Job |
+|---|---|
+| `web/index.ts` | The two racks: the modules, their screens, the scroll and the zoom of the history |
+| `web/scan.ts` | The page's side of the engine: the worker's start and stop, the history, the 5-minute purge |
+| `web/worker.ts` | The Web Worker that runs the engine |
+| `web/engine.ts` | The live engine: the windows (0.1 s), the attacks, the tempo, the beat grid |
+| `web/glide.ts` | The song analysis: notes, chords, voices, key, tempo |
+| `web/fft.ts` | The radix-2 FFT |
+| `web/pitch.ts` | The pitch detector of the tuner |
+| `web/kit.ts` | The shared drawing kit: the red screen, the zoom, the sized canvas, the log frequency axis |
+| `web/chords.js`, `web/chords.d.ts` | The guitar chord shapes (AUDIO.GuitarChordTab) and their types |
+| `web/scanalyzers.css` | The styles and the `--sz-*` defaults |
+| `CM-1.WBSps.ca/` … `CM-7.WBSps.ca/` | One repo for each module: its history drawing in `web/CM-n.ts` |
+| `test/module-test.json` | The checks for `tools/module-test.mjs` (see [TEST.md](TEST.md)) |
+
+The spare CM-10 4D FACE BALL comes through the XTM shell (`src/modules/faceball.ts`), not from Visualizers.WBSps.ca.
+
 Test procedure and link check: [TEST.md](TEST.md).
 
+## Licence
+
 Copyright (c) 2016 Tony Kuzub, contributor and maintainer (i@like.audio). Licensed under the Apache License, Version
-2.0 (http://www.apache.org/licenses/LICENSE-2.0), except the parts ported from APK.audio under the MIT licence, which keep it: `web/chords.js` (AUDIO.GuitarChordTab) and, in `web/glide.ts`,
-the Song Glide and song assay analysis (SCANALYZER.Like.audio), the FFT (AUDIO.PitchClass-SongAnalyzer) and the pitch
-detector (WEB.Frontend-Assets `pitch-detect.js`).
+2.0 (http://www.apache.org/licenses/LICENSE-2.0), except the parts ported from APK.audio under the MIT licence, which keep it: `web/chords.js` (AUDIO.GuitarChordTab) and the Song Glide and song assay analysis in `web/glide.ts`
+(SCANALYZER.Like.audio), the FFT in `web/fft.ts` (AUDIO.PitchClass-SongAnalyzer) and the pitch detector in `web/pitch.ts`
+(WEB.Frontend-Assets `pitch-detect.js`).

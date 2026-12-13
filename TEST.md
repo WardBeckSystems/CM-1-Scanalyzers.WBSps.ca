@@ -1,33 +1,45 @@
 # Test: SCANALYZERS (MUSIC)
 
-The song analyzer live on what the XTM meters: CM-1 CHORDS … CM-4 GUITAR, then CM-5 SPECTRUM, CM-6 WATERFALL, CM-7 ASSAY.
+The song analyzer, live on what the XTM meters: CM-1 CHORDS … CM-4 GUITAR, then CM-5 SPECTRUM, CM-6 WATERFALL and
+CM-7 ASSAY.
 
-## Automated
+## Automated test
 
-From the XTM ([XTM.WBSps.ca](https://github.com/WardBeckSystems/XTM.WBSps.ca), where this repo is a submodule):
+Run this command in the XTM ([XTM.WBSps.ca](https://github.com/WardBeckSystems/XTM.WBSps.ca), where this repo is a
+submodule):
 
 ```sh
 node tools/module-test.mjs Scanalyzers.WBSps.ca
 ```
 
-It runs what [test/module-test.json](test/module-test.json) lists:
+The command uses [test/module-test.json](test/module-test.json). It checks these items:
 
-- links: every link in this repo's Markdown and HTML resolves, files tracked by git, `#anchors` on their headings
-- browser: the XTM built and opened headless, ANALYZERS → MUSIC pressed: at least 4 modules; CM-1, CM-2, CM-3, CM-4 shown; `.sz-screen`; no part spilling out of a module, no script error
+| Check | What it checks |
+|---|---|
+| Links | Each link in the Markdown and HTML of this repo goes to a file that git tracks, and each `#anchor` to a heading |
+| The XTM, headless, on ANALYZERS → MUSIC | 4 or more modules; CM-1, CM-2, CM-3 and CM-4 show; `.sz-screen`. No part goes out of its module. No script error |
 
-Exit 0: every part passed or was skipped. A failure says why under the summary table; the screenshot is in the scratch folder.
+Exit 0: each part passed or was skipped. A failure shows the reason below the summary table. The screenshot is in the
+scratch folder.
 
-## By hand
+`npx tsc --noEmit -p .` in the XTM checks the types.
+
+## Test by hand
 
 Start the Audio Tap (`http://localhost:8467`) and open the XTM.
 
 1. Play music into the meters and open ANALYZERS → MUSIC.
-2. CM-1 shows the key and the chord now; CM-2 the notes on the keyboard; CM-3 the tempo with the beat lamps; CM-4 the nearest note and its cents (green within ±5).
-3. Turn the wheel over a history: it goes back in time; Ctrl+wheel zooms; double-click: now, unzoomed.
-4. On the second rack: CM-5 the spectrum with its red peak hold, CM-6 the waterfall (3D: ridgelines), CM-7 the crest factor.
-5. Leave the view for more than five minutes and come back: nothing older than five minutes is kept.
+2. Make sure that CM-1 shows the key and the chord now, CM-2 the notes on the keyboard, CM-3 the tempo with the beat
+   lamps, and CM-4 the nearest note and its cents (green within ±5).
+3. Turn the wheel on a history: it goes back in time. Ctrl+wheel zooms. A double click goes back to now, without zoom.
+4. On the second rack, make sure that CM-5 shows the spectrum with its red peak hold, CM-6 the waterfall (3D:
+   ridgelines), and CM-7 the crest factor.
+5. Leave the view for more than five minutes and come back. Make sure that nothing older than five minutes shows.
+
+Last test by hand: no record.
 
 ## Links
 
-[.github/workflows/links.yml](.github/workflows/links.yml) checks every Markdown link on each push, pull request and weekly
-(two at a time; a 429 counts as fine). Outside links from here: add `--external` to the command above.
+[.github/workflows/links.yml](.github/workflows/links.yml) checks each Markdown link on each push, on each pull request
+and each week (two at a time; a 429 counts as a pass). To check the links to other sites, add `--external` to the
+command above.

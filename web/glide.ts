@@ -1,63 +1,37 @@
 /*! Copyright (c) 2016 Tony Kuzub, contributor and maintainer (i@like.audio). Licensed under the Apache License, Version 2.0 (http://www.apache.org/licenses/LICENSE-2.0). Ward-Beck Systems is a trademark (Ward-Beck.com - Ward-Beck.ca). */
 /**
- * The Scanalyzer's song analysis, for a live input. Ported from APK.audio (MIT, Anthony Kuzub):
- *   SCANALYZER.Like.audio Web_Front/src/components/SongTab/songGlide.ts  chords, voices (Song Glide)
- *   SCANALYZER.Like.audio Web_Front/src/components/SongTab/songAssay.ts  key (Krumhansl-Schmuckler), tempo
- *   AUDIO.PitchClass-SongAnalyzer/src/fftEngine.ts                       the radix-2 FFT
- *   WEB.Frontend-Assets/SRC/FrontEnd/shared/pitch-detect.js              one pitch by autocorrelation (the tuner)
- * Pure functions, no DOM: engine.ts feeds them a window at a time.
+ * The Scanalyzer's song analysis for a live input: the notes, the chords, the voices, the key and the tempo.
+ *
+ * Ported from APK.audio (MIT, Anthony Kuzub):
+ * - SCANALYZER.Like.audio Web_Front/src/components/SongTab/songGlide.ts: the chords and the voices (Song Glide).
+ * - SCANALYZER.Like.audio Web_Front/src/components/SongTab/songAssay.ts: the key (Krumhansl-Schmuckler), the tempo.
+ * The FFT is in fft.ts, and the pitch detector of the tuner is in pitch.ts.
+ * Why: pure functions, no DOM. engine.ts gives them one window at a time. Used by: engine.ts, index.ts, kit.ts, CM-*.
  */
 
+// The FFT and the pitch detector moved to fft.ts and pitch.ts. engine.ts imports them from here.
+export { Fft } from './fft';
+export { autoCorrelate } from './pitch';
+
+/** The names of the 12 pitch classes from C, with ♯ and ♭. Why: the chords and the notes use them. */
 export const NOTE_NAMES = ['C', 'C♯', 'D', 'E♭', 'E', 'F', 'F♯', 'G', 'A♭', 'A', 'B♭', 'B'];
-export const MIDI_LO = 28; // E1
-export const MIDI_HI = 100; // E7
+/** The lowest MIDI note of the analysis (E1). Why: the low string of a bass. */
+export const MIDI_LO = 28;
+/** The highest MIDI note of the analysis (E7). */
+export const MIDI_HI = 100;
+/** The number of MIDI notes in the analysis. Why: the energy array has one bin for each note. */
 export const NB = MIDI_HI - MIDI_LO + 1;
+/** The number of voice lines. Why: Song Glide shows max. five voices. */
 export const VOICES = 5;
 
+/** Gives the name of a MIDI note, for example 'E2'. Why: the screens and the keyboard show note names. */
 export function noteName(midi: number): string {
   const m = Math.round(midi);
   return `${NOTE_NAMES[((m % 12) + 12) % 12]}${Math.floor(m / 12) - 1}`;
 }
 
-/** Radix-2 FFT, in place. */
-export class Fft {
-  readonly n: number;
-  private rev: Uint32Array;
-  private cos: Float64Array;
-  private sin: Float64Array;
-  constructor(n: number) {
-    this.n = n;
-    const levels = Math.round(Math.log2(n));
-    this.rev = new Uint32Array(n);
-    for (let i = 0; i < n; i++) {
-      let x = i, r = 0;
-      for (let j = 0; j < levels; j++) { r = (r << 1) | (x & 1); x >>= 1; }
-      this.rev[i] = r >>> 0;
-    }
-    this.cos = new Float64Array(n >> 1);
-    this.sin = new Float64Array(n >> 1);
-    for (let k = 0; k < n >> 1; k++) { this.cos[k] = Math.cos((2 * Math.PI * k) / n); this.sin[k] = Math.sin((2 * Math.PI * k) / n); }
-  }
-  transform(re: Float64Array, im: Float64Array): void {
-    const n = this.n, rev = this.rev, co = this.cos, si = this.sin;
-    for (let i = 0; i < n; i++) {
-      const j = rev[i]!;
-      if (j > i) { let t = re[i]!; re[i] = re[j]!; re[j] = t; t = im[i]!; im[i] = im[j]!; im[j] = t; }
-    }
-    for (let size = 2; size <= n; size <<= 1) {
-      const half = size >> 1, step = n / size;
-      for (let i = 0; i < n; i += size) {
-        for (let j = i, k = 0; j < i + half; j++, k += step) {
-          const l = j + half, c = co[k]!, s = si[k]!;
-          const tre = re[l]! * c + im[l]! * s, tim = -re[l]! * s + im[l]! * c;
-          re[l] = re[j]! - tre; im[l] = im[j]! - tim; re[j] = re[j]! + tre; im[j] = im[j]! + tim;
-        }
-      }
-    }
-  }
-}
-
-// ── Chords (Song Glide) ─────────────────────────────────────────────────────────
+// Chords (Song Glide).
+/** The chord types: suffix, intervals from the root, and prior weight. Why: detectChord and chordOdds match each type. */
 export const CHORD_TYPES: { suffix: string; iv: number[]; prior: number }[] = [
   { suffix: '', iv: [0, 4, 7], prior: 1.0 },
   { suffix: 'm', iv: [0, 3, 7], prior: 1.0 },
@@ -72,9 +46,10 @@ export const CHORD_TYPES: { suffix: string; iv: number[]; prior: number }[] = [
   { suffix: 'sus2', iv: [0, 2, 7], prior: 0.95 },
 ];
 
+/** A detected chord: the root pitch class, the suffix and the match score. */
 export interface Chord { root: number; suffix: string; score: number }
 
-/** Best chord for a 12-bin chroma (C = 0); null when there is nothing to name. */
+/** Gives the best chord for a 12-bin chroma (C = 0), or null when no chord matches. Why: CM-1 shows the chord now. */
 export function detectChord(chroma: ArrayLike<number>): Chord | null {
   let norm = 0;
   for (let i = 0; i < 12; i++) norm += chroma[i]! * chroma[i]!;
@@ -92,8 +67,11 @@ export function detectChord(chroma: ArrayLike<number>): Chord | null {
   return best && best.score > 0.45 ? best : null;
 }
 
-/** The likeliest chords for a chroma, with their probabilities (a softmax of the match scores; the n shown share
- *  what the whole set gives them, so a clear chord reads high and an unclear one spreads out). */
+/**
+ * Gives the n most likely chords for a chroma, with their probabilities (a softmax of the match scores).
+ *
+ * Why: SLOW on CM-1 shows the likeliest three. A clear chord gets a high value, and an unclear chord spreads out.
+ */
 export function chordOdds(chroma: ArrayLike<number>, n = 3): { name: string; p: number }[] {
   let norm = 0;
   for (let i = 0; i < 12; i++) norm += chroma[i]! * chroma[i]!;
@@ -111,10 +89,11 @@ export function chordOdds(chroma: ArrayLike<number>, n = 3): { name: string; p: 
   return all.sort((a, b) => b.s - a.s).slice(0, n).filter((c) => c.s > 0.45).map((c) => ({ name: c.name, p: Math.exp((c.s - top) / T) / sum }));
 }
 
+/** Gives the name of a chord, for example 'Am7'. Why: the history keeps chords by name. */
 export const chordLabel = (c: { root: number; suffix: string }) => NOTE_NAMES[c.root] + c.suffix;
 
-// ── Voices (Song Glide) ─────────────────────────────────────────────────────────
-/** Sounding pitches in one window's MIDI magnitudes: greedy peaks, each pick taking its expected harmonics out. */
+// Voices (Song Glide).
+/** Gives the pitches that sound in one window's MIDI magnitudes: greedy peaks, and each pick removes its expected harmonics. Why: CM-2 draws the voices. */
 export function pickPitches(energy: Float32Array, maxVoices = VOICES, rel = 0.03): number[] {
   const e = Float32Array.from(energy);
   let top = 0;
@@ -138,7 +117,7 @@ export function pickPitches(energy: Float32Array, maxVoices = VOICES, rel = 0.03
   return picks.sort((a, b) => a - b);
 }
 
-/** Which voice line each sorted pitch goes on: increasing slots, nearest each line's last note (Song Glide's bestSubset). */
+/** Gives the voice line of each sorted pitch: slots that increase, nearest to the last note of each line (Song Glide's bestSubset). Why: a voice stays on its line. */
 export function voiceSlots(p: number[], prev: number[], voices = VOICES): number[] {
   if (p.length >= voices) return p.slice(-voices).map((_, k) => k);
   let best: number[] = [], bestCost = Infinity;
@@ -159,12 +138,16 @@ export function voiceSlots(p: number[], prev: number[], voices = VOICES): number
   return best;
 }
 
-// ── Key and tempo (song assay) ──────────────────────────────────────────────────
+// Key and tempo (song assay).
+/** The Krumhansl-Schmuckler profile of a major key. Why: detectKey correlates the chroma with it. */
 const KS_MAJOR = [6.35, 2.23, 3.48, 2.33, 4.38, 4.09, 2.52, 5.19, 2.39, 3.66, 2.29, 2.88];
+/** The Krumhansl-Schmuckler profile of a minor key. Why: see KS_MAJOR. */
 const KS_MINOR = [6.33, 2.68, 3.52, 5.38, 2.6, 3.53, 2.54, 4.75, 3.98, 2.69, 3.34, 3.17];
 
+/** A detected key: the pitch class, minor or major, the confidence 0 … 1 and the name. */
 export interface Key { pc: number; minor: boolean; conf: number; name: string }
 
+/** Gives the key that best matches a chroma (Krumhansl-Schmuckler), or null for silence. Why: CM-1 shows the key. */
 export function detectKey(chroma: ArrayLike<number>): Key | null {
   let tot = 0;
   for (let i = 0; i < 12; i++) tot += chroma[i]!;
@@ -188,7 +171,7 @@ export function detectKey(chroma: ArrayLike<number>): Key | null {
   return { pc: best.pc, minor: !!best.m, conf: Math.max(0, Math.min(1, best.c)), name: `${NOTE_NAMES[best.pc]} ${best.m ? 'MIN' : 'MAJ'}` };
 }
 
-/** Tempo from the autocorrelation of the onset (flux) envelope, folded into 65–185 BPM. */
+/** Gives the tempo from the autocorrelation of the onset (flux) envelope, folded into 65 … 185 BPM. Why: CM-3 shows the tempo and the beat. */
 export function detectTempo(flux: ArrayLike<number>, frameRate: number): { bpm: number; conf: number } | null {
   const n = flux.length;
   if (n < 60 || !(frameRate > 0)) return null;
@@ -217,39 +200,4 @@ export function detectTempo(flux: ArrayLike<number>, frameRate: number): { bpm: 
   while (bpm > 185) bpm /= 2;
   const avg = cnt ? tot / cnt : 1;
   return { bpm: Math.round(bpm * 10) / 10, conf: Math.min(1, Math.max(0, (best / (avg || 1) - 1) / 3)) };
-}
-
-// ── One pitch (the guitar tuner's detector) ─────────────────────────────────────
-/** Autocorrelation with parabolic peak interpolation, lags limited to the guitar's range (≈ 60 Hz … 1.4 kHz). */
-export function autoCorrelate(buf: Float32Array, rate: number): number {
-  const SIZE = buf.length;
-  let rms = 0;
-  for (let i = 0; i < SIZE; i++) rms += buf[i]! * buf[i]!;
-  rms = Math.sqrt(rms / SIZE);
-  if (rms < 0.01) return -1;
-  let r1 = 0, r2 = SIZE - 1;
-  for (let i = 0; i < SIZE / 2; i++) if (Math.abs(buf[i]!) < 0.2) { r1 = i; break; }
-  for (let i = 1; i < SIZE / 2; i++) if (Math.abs(buf[SIZE - i]!) < 0.2) { r2 = SIZE - i; break; }
-  const s = buf.subarray(r1, r2);
-  const L = s.length;
-  const maxLag = Math.min(L - 1, Math.ceil(rate / 60));
-  if (maxLag < 4) return -1;
-  const c = new Float32Array(maxLag + 1);
-  for (let tau = 0; tau <= maxLag; tau++) {
-    let sum = 0;
-    for (let i = 0; i < L - tau; i++) sum += s[i]! * s[i + tau]!;
-    c[tau] = sum / (L - tau); // per overlapping sample: an unscaled sum leans to short lags (reads sharp)
-  }
-  let d = 0;
-  while (d < maxLag && c[d]! > c[d + 1]!) d++;
-  let maxval = -1, maxpos = -1;
-  for (let i = d; i <= maxLag; i++) if (c[i]! > maxval) { maxval = c[i]!; maxpos = i; }
-  if (maxpos <= 0) return -1;
-  let T0 = maxpos;
-  if (maxpos < maxLag) {
-    const y1 = c[maxpos - 1]!, y2 = c[maxpos]!, y3 = c[maxpos + 1]!;
-    const a = (y1 + y3 - 2 * y2) / 2, b = (y3 - y1) / 2;
-    if (a !== 0) T0 = maxpos - b / (2 * a);
-  }
-  return rate / T0;
 }

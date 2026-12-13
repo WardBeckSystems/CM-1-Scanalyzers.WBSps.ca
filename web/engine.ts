@@ -1,60 +1,71 @@
 /*! Copyright (c) 2016 Tony Kuzub, contributor and maintainer (i@like.audio). Licensed under the Apache License, Version 2.0 (http://www.apache.org/licenses/LICENSE-2.0). Ward-Beck Systems is a trademark (Ward-Beck.com - Ward-Beck.ca). */
 /**
- * The SCANALYZERS' live engine: the Scanalyzer's Song Glide and song assay (glide.ts) run on what the XTM
- * meters, as it is metered. Every 0.1 s (a Song Glide window) it takes the last 8192 samples (≈ 5 Hz bins,
- * enough to tell E2 from F2) and keeps a window in the history: the sounding notes as up to five lines, the
- * chord, the beat, one pitch for the tuner. Between windows, every 1024 samples, the spectral flux finds the
- * attacks; from them the tempo and the beat grid. The key comes from the chroma of the last ≈ 20 s.
+ * The live engine of SCANALYZERS: the Scanalyzer's Song Glide and song assay (glide.ts) on what the XTM meters.
  *
- * The samples come from XtmAudioEngine.blockTaps: every source the meters show (sound card, browser tab,
- * an MXL flow from the TAP) passes there.
+ * Each 0.1 s (a Song Glide window), it takes the last 8192 samples (approx. 5 Hz bins, enough to tell E2 from F2).
+ * It keeps a window in the history: the notes that sound (max. five lines), the chord, the beat, and one pitch for
+ * the tuner. Between the windows, each 1024 samples, the spectral flux finds the attacks. The tempo and the beat grid
+ * come from the attacks. The key comes from the chroma of the last approx. 20 s.
+ * The samples come from XtmAudioEngine.blockTaps: each source that the meters show (the sound card, a browser tab,
+ * an MXL flow from the TAP) goes through it.
+ * Why: the analysis runs in the worker (worker.ts). This file has no DOM. Used by: worker.ts; its types by scan.ts,
+ * kit.ts and CM-*.
  */
 import { Fft, MIDI_LO, MIDI_HI, NB, VOICES, detectChord, chordLabel, pickPitches, voiceSlots, detectKey, detectTempo, autoCorrelate, type Key } from './glide';
 
+/** The time between two windows, in s. Why: Song Glide's window step. */
 export const HOP_S = 0.1;
-/** five minutes of history */
+/** The max. number of windows in the history (five minutes). */
 const KEEP = 3000;
+/** The length of the window FFT, in samples. Why: approx. 5 Hz bins tell E2 from F2. */
 const N = 8192;
+/** The length and the step of the flux FFT, in samples. Why: the attacks need a fine time step. */
 const FLUX_N = 2048, FLUX_HOP = 1024;
-const SILENT_RMS = 0.003; // ≈ −50 dBFS: below it a window is silence
-/** CM-5 SPECTRUM / CM-6 WATERFALL: the window's spectrum in BANDS log bands, F_LO … F_HI, each a byte: 0 = DB_FLOOR
- *  dBFS or under, 255 = 0 dBFS (the Scanalyzer's spectrum: log bands, each the loudest bin in it) */
+/** The RMS below which a window is silence (approx. −50 dBFS). */
+const SILENT_RMS = 0.003;
+/**
+ * The spectrum of CM-5 SPECTRUM and CM-6 WATERFALL: BANDS log bands, F_LO … F_HI Hz, one byte each (0 = DB_FLOOR
+ * dBFS or less, 255 = 0 dBFS). Each band is its loudest bin (the Scanalyzer's spectrum).
+ */
 export const BANDS = 120, F_LO = 30, F_HI = 16000, DB_FLOOR = -96;
-/** a band's centre, Hz */
+/** Gives the centre of a band, in Hz. Why: CM-5 names the frequency of a band. */
 export const bandHz = (b: number) => F_LO * Math.pow(F_HI / F_LO, (b + 0.5) / BANDS);
 
+/** One window (0.1 s) of the analysis. Why: the history is a list of windows, and each module draws from it. */
 export interface Win {
-  /** the engine's clock, seconds */
+  /** The engine's clock, in s. */
   t: number;
-  /** five voice lines, MIDI (NaN: not sounding), low to high */
+  /** Five voice lines, MIDI (NaN: no sound), from low to high. */
   voices: Float32Array;
   chord: string | null;
-  /** the strongest attack in the window, 0…1 */
+  /** The strongest attack in the window, 0 … 1. */
   onset: number;
-  beat: 0 | 1 | 2; // 0 none, 1 beat, 2 bar downbeat
-  /** one pitch, Hz (−1: none), for the tuner */
+  /** 0 no beat, 1 a beat, 2 the downbeat of a bar. */
+  beat: 0 | 1 | 2;
+  /** One pitch for the tuner, in Hz (−1: none). */
   hz: number;
   rms: number;
-  /** the window's pitch classes, C = 0, summing to 1 (all 0: silence) */
+  /** The pitch classes of the window, C = 0, with a sum of 1 (all 0: silence). */
   chroma: Float32Array;
-  /** the spectrum, BANDS log bands (bytes, DB_FLOOR … 0 dBFS); all 0: silence */
+  /** The spectrum: BANDS log bands (bytes, DB_FLOOR … 0 dBFS); all 0: silence. */
   spec: Uint8Array;
-  /** the loudest band's centre, Hz (−1: silence), and its level, dBFS */
+  /** The centre of the loudest band in Hz (−1: silence), and its level in dBFS. */
   peakHz: number;
   peakDb: number;
-  /** the song assay (SCANALYZER songAssay): spectral centroid, Hz; flatness 0 (tonal) … 1 (noise); crest factor, dB */
+  /** The song assay (SCANALYZER songAssay): the spectral centroid in Hz; the flatness 0 (tonal) … 1 (noise); the crest factor in dB. */
   centroid: number;
   flatness: number;
   crest: number;
 }
 
+/** The live engine: the ring of samples, the FFTs and the history of windows. Why: the worker makes one. */
 export class ScanEngine {
   readonly history: Win[] = [];
   key: Key | null = null;
   bpm = 0;
-  /** the chord now (held until another one lasts 0.3 s) */
+  /** The chord now (it stays until another chord lasts 0.3 s). */
   chord: string | null = null;
-  /** beat in the bar, 0…3, while there is a tempo */
+  /** The beat in the bar, 0 … 3, while there is a tempo (else −1). */
   beatInBar = -1;
   private changed = new Set<() => void>();
 
@@ -74,7 +85,7 @@ export class ScanEngine {
   private fhan = new Float64Array(FLUX_N);
   private prevMag = new Float64Array(FLUX_N >> 1);
   private binMidi = new Int16Array(N >> 1);
-  /** each band's first and last bin (at least one) */
+  /** The first and the last bin of each band (min. one bin). */
   private bandLo = new Int32Array(BANDS);
   private bandHi = new Int32Array(BANDS);
   private binRate = 0;
@@ -82,25 +93,27 @@ export class ScanEngine {
   private gap = new Array<number>(VOICES).fill(0);
   private chroma = new Float64Array(12);
   private labels: (string | null)[] = [];
-  /** flux at ≈ 47 Hz over the last 10 s, and the attacks in it (seconds) */
+  /** The flux at approx. 47 Hz for the last 10 s, and the attacks in it (in s). */
   private flux: number[] = [];
   private onsets: { t: number; s: number }[] = [];
   private pendingOnset = 0;
-  private beatT0 = 0; // a beat on the grid, seconds
-  private downOffset = 0; // which beat of the grid is a downbeat
+  private beatT0 = 0; // A beat on the grid, in s.
+  private downOffset = 0; // The beat of the grid that is a downbeat.
   private lastTempoAt = 0;
 
+  /** Makes the two Hann windows. Why: the FFTs use them. */
   constructor() {
     for (let i = 0; i < N; i++) this.han[i] = 0.5 - 0.5 * Math.cos((2 * Math.PI * i) / N);
     for (let i = 0; i < FLUX_N; i++) this.fhan[i] = 0.5 - 0.5 * Math.cos((2 * Math.PI * i) / FLUX_N);
   }
 
+  /** Calls fn after each window. Why: the worker sends each window to the page. */
   onChange(fn: () => void): void { this.changed.add(fn); }
 
-  /** The engine's clock now, seconds of audio heard */
+  /** The engine's clock now: the seconds of audio heard. */
   get now(): number { return this.total / this.rate; }
 
-  /** A block of the metered input (XtmAudioEngine.blockTaps) */
+  /** Adds a block of the metered input (XtmAudioEngine.blockTaps), and runs the flux steps and the windows that are due. Why: the worker calls it for each block. */
   push(l: Float32Array, r: Float32Array, rate: number): void {
     if (rate !== this.rate) { this.rate = rate; this.binRate = 0; }
     const ring = this.ring, n = ring.length;
@@ -119,7 +132,7 @@ export class ScanEngine {
     }
   }
 
-  /** the last `len` samples, oldest first */
+  /** Copies the last `len` samples into out, the oldest first. */
   private last(len: number, out: Float32Array): Float32Array {
     const n = this.ring.length;
     let p = (this.wpos - len + n) % n;
@@ -128,6 +141,7 @@ export class ScanEngine {
   }
 
   private fluxBuf = new Float32Array(FLUX_N);
+  /** Calculates the spectral flux of the last FLUX_N samples and finds an attack. Why: the tempo and the beat come from the attacks. */
   private fluxStep(): void {
     const b = this.last(FLUX_N, this.fluxBuf);
     for (let i = 0; i < FLUX_N; i++) { this.fre[i] = b[i]! * this.fhan[i]!; this.fim[i] = 0; }
@@ -142,7 +156,7 @@ export class ScanEngine {
     const fr = this.rate / FLUX_HOP;
     this.flux.push(f);
     if (this.flux.length > fr * 10) this.flux.shift();
-    // an attack: the frame before last a peak, above the local mean + 1.4 σ, 60 ms after the last
+    // An attack: the frame before the last is a peak, above the local mean + 1.4 σ, and 60 ms or more after the last attack.
     const F = this.flux, i = F.length - 2;
     if (i < 3) return;
     const v = F[i]!;
@@ -163,6 +177,7 @@ export class ScanEngine {
   }
 
   private winBuf = new Float32Array(N);
+  /** Analyses the last N samples into one window and adds it to the history. Why: push calls it each 0.1 s. */
   private window(): void {
     const sr = this.rate, half = N >> 1;
     if (this.binRate !== sr) {
@@ -191,7 +206,7 @@ export class ScanEngine {
     const wc = new Float32Array(12);
     if (rms >= SILENT_RMS) {
       this.fft.transform(this.re, this.im);
-      // the spectrum in log bands (a full-scale sine: |X| = N / 4, 0 dBFS), the centroid and the flatness
+      // The spectrum in log bands (a full-scale sine: |X| = N / 4, 0 dBFS), the centroid and the flatness.
       const toDb = 4 / N;
       let top = 0, topK = -1, fs = 0, ms = 0, lg = 0, pw = 0, nb = 0;
       for (let k = 1; k < half; k++) {
@@ -217,7 +232,7 @@ export class ScanEngine {
         const mg = Math.hypot(this.re[k]!, this.im[k]!);
         if (mg > e[bin]!) e[bin] = mg;
       }
-      // the notes, each on the line nearest its last note (Song Glide), a line held through 3 empty windows
+      // The notes, each on the line nearest to its last note (Song Glide). A line stays through 3 empty windows.
       const p = pickPitches(e);
       const slots = voiceSlots(p, this.prevVoices);
       const got = new Array<number>(VOICES).fill(NaN);
@@ -234,7 +249,7 @@ export class ScanEngine {
       }
       const c = detectChord(chroma);
       label = c ? chordLabel(c) : null;
-      // the key: the chroma of about the last 20 s, normalised per window so a loud passage does not rule
+      // The key: the chroma of approx. the last 20 s, normalized for each window, so that a loud passage does not decide.
       let cs = 0;
       for (let i = 0; i < 12; i++) cs += chroma[i]!;
       for (let i = 0; i < 12; i++) { const v = cs > 0 ? chroma[i]! / cs : 0; wc[i] = v; this.chroma[i] = this.chroma[i]! * 0.995 + v; }
@@ -244,12 +259,12 @@ export class ScanEngine {
       this.chroma.forEach((v, i) => { this.chroma[i] = v * 0.995; });
     }
     this.key = detectKey(this.chroma) ?? this.key;
-    // the chord now: a new one must hold 3 windows (0.3 s) to take over (Song Glide's steadying, live)
+    // The chord now: a new chord must stay for 3 windows (0.3 s) to replace it (Song Glide's steadying, live).
     this.labels.push(label);
     if (this.labels.length > 3) this.labels.shift();
     if (this.labels.length === 3 && this.labels.every((x) => x === label)) this.chord = label;
     if (rms < SILENT_RMS) this.chord = null;
-    // tempo and the beat grid, once a second from the last 10 s of attacks
+    // The tempo and the beat grid, once each second, from the attacks of the last 10 s.
     if (t - this.lastTempoAt >= 1) { this.lastTempoAt = t; this.fitTempo(t); }
     let beat: 0 | 1 | 2 = 0;
     if (this.bpm > 0) {
@@ -267,14 +282,15 @@ export class ScanEngine {
     this.changed.forEach((fn) => fn());
   }
 
+  /** Fits the tempo, the phase of the beat grid and the downbeat to the attacks. Why: window calls it once each second. */
   private fitTempo(t: number): void {
     const fr = this.rate / FLUX_HOP;
     const tempo = this.onsets.length >= 6 ? detectTempo(this.flux, fr) : null;
     if (!tempo || tempo.conf < 0.05) { if (!this.onsets.length || t - this.onsets[this.onsets.length - 1]!.t > 4) this.bpm = 0; return; }
-    // steady: follow a new tempo slowly unless it is far off
+    // Steady: follow a new tempo slowly, unless it is far off.
     this.bpm = this.bpm && Math.abs(tempo.bpm - this.bpm) < 4 ? this.bpm * 0.8 + tempo.bpm * 0.2 : tempo.bpm;
     const p = 60 / this.bpm;
-    // the grid's phase: the one the attacks fit best (Song Glide's beatGrid)
+    // The phase of the grid: the phase that the attacks fit best (Song Glide's beatGrid).
     let bestPh = 0, bestS = -1;
     for (let k = 0; k < 40; k++) {
       const ph = (k / 40) * p;
@@ -286,7 +302,7 @@ export class ScanEngine {
       }
       if (s > bestS) { bestS = s; bestPh = ph; }
     }
-    // the downbeat: the beat of four carrying the most attack
+    // The downbeat: the beat of four with the most attack.
     const slot = [0, 0, 0, 0];
     for (const o of this.onsets) {
       const i = Math.round((o.t - bestPh) / p);

@@ -1,18 +1,24 @@
 /*! Copyright (c) 2016 Tony Kuzub, contributor and maintainer (i@like.audio). Licensed under the Apache License, Version 2.0 (http://www.apache.org/licenses/LICENSE-2.0). Ward-Beck Systems is a trademark (Ward-Beck.com - Ward-Beck.ca). */
 /**
- * The page's side of the SCANALYZERS engine: every metered block (mono) goes to the worker (worker.ts), which
- * runs engine.ts; each window it sends back joins the history here. The page's thread only copies samples.
- * Lazy (user, 2026-12-04: "if not on screen … not consuming things"): the worker is made when the rack comes on
- * screen (start) and ended when it goes (stop); the history kept here grows only while it shows.
- * Nothing older than 5 minutes, ever (user, 2026-12-05: "no more than 5 min history ever"): each window is
- * stamped when it arrives and purged by the wall clock, on screen or off.
+ * The page's side of the SCANALYZERS engine. Each metered block (mono) goes to the worker (worker.ts), which runs
+ * engine.ts. Each window that it sends back goes into the history here. The page's thread only copies samples.
+ *
+ * Why:
+ * - Lazy (user, 2026-12-04: "if not on screen … not consuming things"): the worker starts when the rack comes on the
+ *   screen (start) and ends when it goes (stop). The history grows only while the rack shows.
+ * - Nothing older than 5 minutes (user, 2026-12-05: "no more than 5 min history ever"): each window gets a time
+ *   stamp when it arrives, and the purge uses the wall clock, on the screen or off.
+ * Used by: index.ts.
  */
 import type { Key } from './glide';
 import type { Win } from './engine';
 
-const KEEP = 3000; // five minutes, as engine.ts
+/** The max. number of windows: five minutes, as in engine.ts. */
+const KEEP = 3000;
+/** The max. age of a window, in ms (5 minutes). */
 const MAX_AGE_MS = 5 * 60 * 1000;
 
+/** The history, the key, the tempo and the beat that the worker sends, and the start and stop of the worker. Why: one object, `scan`. */
 class Scan {
   readonly history: Win[] = [];
   key: Key | null = null;
@@ -20,10 +26,10 @@ class Scan {
   beatInBar = -1;
   private changed = new Set<() => void>();
   private worker: Worker | null = null;
-  /** when each window in the history arrived (performance.now()) */
+  /** The arrival time of each window in the history (performance.now()). */
   private at: number[] = [];
   constructor() { setInterval(() => this.purge(), 5000); }
-  /** Drops every window older than 5 minutes (the worker's audio clock restarts each start, so the wall clock rules) */
+  /** Removes each window older than 5 minutes. Why: the worker's audio clock starts again at each start, so the wall clock decides. */
   private purge(): void {
     const old = performance.now() - MAX_AGE_MS;
     let n = 0;
@@ -34,7 +40,7 @@ class Scan {
     this.at.splice(0, n);
     this.changed.forEach((fn) => fn());
   }
-  /** The analysis on: the worker made */
+  /** Starts the analysis: makes the worker. Why: the rack comes on the screen. */
   start(): void {
     if (this.worker) return;
     this.worker = new Worker(new URL('./worker.ts', import.meta.url), { type: 'module' });
@@ -47,14 +53,15 @@ class Scan {
       this.changed.forEach((fn) => fn());
     };
   }
-  /** The analysis off: the worker ended (nothing runs; the history left is purged as it ages) */
+  /** Stops the analysis: ends the worker. Nothing runs, and the purge removes the old history. Why: the rack goes off the screen. */
   stop(): void {
     this.worker?.terminate();
     this.worker = null;
     this.beatInBar = -1;
   }
+  /** Calls fn after each new window or purge. Why: the rack draws again. */
   onChange(fn: () => void): void { this.changed.add(fn); }
-  /** A metered block: L and R summed to one, handed over (transferred, not copied twice) */
+  /** Sends one metered block to the worker: L and R mixed to mono, transferred (not copied two times). Why: the engine's block tap calls it. */
   push(l: Float32Array, r: Float32Array, rate: number): void {
     if (!this.worker) return;
     const x = new Float32Array(l.length);
@@ -64,4 +71,5 @@ class Scan {
   }
 }
 
+/** The one SCANALYZERS analysis of the page. Why: the rack uses it. */
 export const scan = new Scan();
