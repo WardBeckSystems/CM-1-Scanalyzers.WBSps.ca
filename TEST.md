@@ -32,7 +32,7 @@ Start the Audio Tap (`http://localhost:8467`) and open the XTM.
 2. Make sure that CM-1 shows the key and the chord now, CM-2 the notes on the keyboard, CM-3 the tempo with the beat
    lamps, and CM-4 the nearest note and its cents (green within ±5).
 3. Turn the wheel on a history: it goes back in time. Ctrl+wheel zooms. A double click goes back to now, without zoom.
-4. On the second rack, make sure that CM-5 shows the spectrum with its red peak hold, CM-6 the waterfall (3D:
+4. On the second bucket, make sure that CM-5 shows the spectrum with its red peak hold, CM-6 the waterfall (3D:
    ridgelines), and CM-7 the crest factor.
 5. Leave the view for more than five minutes and come back. Make sure that nothing older than five minutes shows.
 

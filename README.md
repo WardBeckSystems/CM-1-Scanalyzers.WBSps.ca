@@ -1,8 +1,8 @@
 # Scanalyzers.WBSps.ca
 
-SCANALYZERS, two racks of the Ward-Beck XTM's data tools (the SCIENCE drop-up): the Scanalyzer's song analyzer (Song Glide) and its spectrum, waterfall and song assay, live on whatever the XTM meters
+SCANALYZERS, two buckets of the Ward-Beck XTM's data tools (the SCIENCE drop-up): the Scanalyzer's song analyzer (Song Glide) and its spectrum, waterfall and song assay, live on whatever the XTM meters
 (sound card, browser tab or an MXL flow from the TAP). Song Glide's rows are each a module, and a guitar tuner makes
-the first rack ten wide; SPECTRUM, WATERFALL and ASSAY the second. Every module has a red dot-matrix screen and a history beneath it, a window in the theme's meter
+the first bucket ten wide; SPECTRUM, WATERFALL and ASSAY the second. Every module has a red dot-matrix screen and a history beneath it, a window in the theme's meter
 face (lamp-lit, its ink and its red, `--sz-*` per theme): newest at the top, 0.1 s a step, five minutes kept and never more (older windows purged, on screen or off); the
 wheel goes back; Ctrl+wheel (a trackpad pinch) zooms in: time on all four together, and across NOTES (the keys, named
 when wide enough) and the GUITAR cents about the pointer; a double-click returns to now, unzoomed.
@@ -18,18 +18,18 @@ when wide enough) and the GUITAR cents about the pointer; a double-click returns
 | **CM-7 ASSAY** | 2 | the crest factor | the spectral centroid (a log frequency line), the flatness (red, tonal … noise) and the crest factor (a bar), the Scanalyzer's song assay |
 
 `web/scan.ts` hands every metered block (`XtmAudioEngine.blockTaps`) to a Web Worker (`web/worker.ts`), off the page's
-thread; there `web/engine.ts` analyses a window of 8192 samples every 0.1 s. The worker runs only while the rack is on
-screen; the history kept stays. `web/glide.ts` is the analysis; each module its own repo, mounted here as `CM-1.WBSps.ca/` CHORDS … `CM-7.WBSps.ca/` ASSAY (CM = Computer Module, software only; its drawing in `web/CM-n.ts`), the parts they share in `web/kit.ts`; `web/index.ts` assembles the rack; `web/scanalyzers.css`.
+thread; there `web/engine.ts` analyses a window of 8192 samples every 0.1 s. The worker runs only while the bucket is on
+screen; the history kept stays. `web/glide.ts` is the analysis; each module its own repo, mounted here as `CM-1.WBSps.ca/` CHORDS … `CM-7.WBSps.ca/` ASSAY (CM = Computer Module, software only; its drawing in `web/CM-n.ts`), the parts they share in `web/kit.ts`; `web/index.ts` assembles the bucket; `web/scanalyzers.css`.
 
 ## API
 
-The racks use no Tap API. They read the blocks that the XTM meters (`XtmAudioEngine.blockTaps`).
+The buckets use no Tap API. They read the blocks that the XTM meters (`XtmAudioEngine.blockTaps`).
 
 ## Files
 
 | File | Job |
 |---|---|
-| `web/index.ts` | The two racks: the modules, their screens, the scroll and the zoom of the history |
+| `web/index.ts` | The two buckets: the modules, their screens, the scroll and the zoom of the history |
 | `web/scan.ts` | The page's side of the engine: the worker's start and stop, the history, the 5-minute purge |
 | `web/worker.ts` | The Web Worker that runs the engine |
 | `web/engine.ts` | The live engine: the windows (0.1 s), the attacks, the tempo, the beat grid |
