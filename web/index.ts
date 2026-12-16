@@ -4,6 +4,7 @@
  * the XTM meters. Each row of Song Glide is a module, and the guitar tuner is one more (a rack of ten):
  * - CM-1 CHORDS, 3 units: the key and the chord now. History: the 12 pitch classes and each chord change.
  * - CM-2 NOTES, 3 units: the notes that sound. History: max. five voice lines over a keyboard.
+ *   EXPORT MIDI: the voice lines of the whole history (max. 5 minutes) as a .mid file (user, 2026-12-16).
  * - CM-3 RHYTHM, 2 units: the tempo and the beat in the bar. History: the attacks, the beats and the bars.
  * - CM-4 GUITAR, 2 units: the tuner (the nearest note and its cents) and the shape of the chord. History: the cents.
  * - CM-5 SPECTRUM, CM-6 WATERFALL, CM-7 ASSAY: the second rack.
@@ -23,6 +24,7 @@ import { chordOdds, noteName, VOICES } from './glide';
 import { ascii, clamp, dotMatrix, sized, Z, Z0 } from './kit';
 import { BLOCK, drawChords, drawGuesses, sumChroma } from '../CM-1.WBSps.ca/web/CM-1';
 import { drawNotes } from '../CM-2.WBSps.ca/web/CM-2';
+import { downloadMidi, hasNotes } from '../CM-2.WBSps.ca/web/midi-file';
 import { drawRhythm } from '../CM-3.WBSps.ca/web/CM-3';
 import { FaceBall, faceBallFace } from '../../src/modules/faceball';
 import { drawCents, drawShape, drawTuner, tuning } from '../CM-4.WBSps.ca/web/CM-4';
@@ -117,6 +119,7 @@ export class ScanalyzersView {
     this.el.addEventListener('pointerup', lift);
     this.el.addEventListener('pointercancel', lift);
     this.el.addEventListener('click', (e) => {
+      if ((e.target as HTMLElement).closest('[data-sz-midi]')) { downloadMidi(scan.history, scan.bpm); return; }
       const k = (e.target as HTMLElement).closest<HTMLButtonElement>('[data-sz-slow], [data-sz-3d]');
       if (!k) return;
       const isSlow = k.hasAttribute('data-sz-slow');
@@ -154,6 +157,7 @@ export class ScanalyzersView {
     const w = 175 * m.units;
     const lamps = m.id === 'rhythm' ? `<div class="sz-lamps">${[1, 2, 3, 4].map((n) => `<i data-sz-beat="${n - 1}"><b>${n}</b></i>`).join('')}</div>` : '';
     const keys = m.id === 'chords' ? `<div class="sz-keys"><button type="button" class="wbs-key${slow ? ' active' : ''}" data-sz-slow aria-pressed="${slow}" title="A chord guess each 2 s, with how likely it is">SLOW</button></div>`
+      : m.id === 'notes' ? `<div class="sz-keys"><button type="button" class="wbs-key" data-sz-midi disabled title="The notes of the history (5 minutes at most) as a MIDI file, a track for each voice">EXPORT MIDI</button></div>`
       : m.id === 'waterfall' ? `<div class="sz-keys"><button type="button" class="wbs-key${ridge ? ' active' : ''}" data-sz-3d aria-pressed="${ridge}" title="The spectra as ridgelines, the newest at the front">3D</button></div>` : '';
     const box = m.id === 'guitar' ? '<canvas class="sz-tuner" data-sz-tuner></canvas>' : '';
     const shape = m.id === 'guitar' ? '<canvas class="sz-shape" data-sz-shape></canvas>' : '';
@@ -197,6 +201,8 @@ export class ScanalyzersView {
     const voices = now ? [...now.voices] : [];
     const notes = Array.from({ length: VOICES }, (_, k) => { const v = voices[k]; return (v === undefined || isNaN(v) ? '' : ascii(noteName(v))).padEnd(3).slice(0, 3); });
     this.screen('notes0', notes.some((n) => n.trim()) ? notes.join(' ') : '--', VOICES * 4 - 1);
+    const midi = this.el.querySelector<HTMLButtonElement>('[data-sz-midi]');
+    if (midi) midi.disabled = !hasNotes(h);
     this.screen('rhythm0', scan.bpm > 0 ? `${scan.bpm.toFixed(1)} BPM` : '--- BPM', 9);
     const t = tuning(now?.hz ?? -1);
     this.screen('guitar0', t ? `${ascii(t.note)} ${t.cents >= 0 ? '+' : ''}${t.cents}C` : '--', 9);
