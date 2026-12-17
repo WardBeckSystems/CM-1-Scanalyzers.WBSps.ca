@@ -171,7 +171,6 @@ export class ScanalyzersView {
           ${shape}
         </div>
         <div class="wbs-mod-does">${m.does}</div>
-        <i class="wbs-screw"></i>
       </section></div>`;
   }
 

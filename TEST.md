@@ -17,7 +17,7 @@ The command uses [test/module-test.json](test/module-test.json). It checks these
 | Check | What it checks |
 |---|---|
 | Links | Each link in the Markdown and HTML of this repo goes to a file that git tracks, and each `#anchor` to a heading |
-| The XTM, headless, on ANALYZERS → MUSIC | 4 or more modules; CM-1, CM-2, CM-3 and CM-4 show; `.sz-screen`. No part goes out of its module. No script error |
+| The XTM, headless, on ANALYZERS → MUSIC | Bucket 1: 4 or more modules; CM-1, CM-2, CM-3 and CM-4 show; `.sz-screen`. Bucket 2: CM-5, CM-6 and CM-7 show. No part goes out of its module. No script error |
 
 Exit 0: each part passed or was skipped. A failure shows the reason below the summary table. The screenshot is in the
 scratch folder.
