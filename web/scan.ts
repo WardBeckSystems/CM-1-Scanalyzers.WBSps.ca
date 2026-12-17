@@ -24,6 +24,10 @@ class Scan {
   key: Key | null = null;
   bpm = 0;
   beatInBar = -1;
+  /** The time of the last block (performance.now()). */
+  private pushedAt = -Infinity;
+  /** True when no block came in the last 300 ms, as on CM-12 (Visualizers). Why: CM-5, CM-6 and CM-7 then say NO INPUT. */
+  get quiet(): boolean { return performance.now() - this.pushedAt > 300; }
   private changed = new Set<() => void>();
   private worker: Worker | null = null;
   /** The arrival time of each window in the history (performance.now()). */
@@ -63,6 +67,7 @@ class Scan {
   onChange(fn: () => void): void { this.changed.add(fn); }
   /** Sends one metered block to the worker: L and R mixed to mono, transferred (not copied two times). Why: the engine's block tap calls it. */
   push(l: Float32Array, r: Float32Array, rate: number): void {
+    this.pushedAt = performance.now();
     if (!this.worker) return;
     const x = new Float32Array(l.length);
     const both = r && r.length === l.length && r !== l;
