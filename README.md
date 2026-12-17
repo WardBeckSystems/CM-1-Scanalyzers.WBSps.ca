@@ -1,4 +1,4 @@
-# Scanalyzers.WBSps.ca
+# CM-1-Scanalyzers.WBSps.ca
 
 <!-- made:top -->
 No module of its own: The bucket and its engine: each face is a module of its own, and its card is in its own repo (CM-1.WBSps.ca to CM-7.WBSps.ca, mounted here).
@@ -26,8 +26,8 @@ thread; there `web/engine.ts` analyses a window of 8192 samples every 0.1 s. The
 screen; the history kept stays. `web/glide.ts` is the analysis; each module its own repo, mounted here as `CM-1.WBSps.ca/` CHORDS … `CM-7.WBSps.ca/` ASSAY (CM = Code Module, software only; its drawing in `web/CM-n.ts`), the parts they share in `web/kit.ts`; `web/index.ts` assembles the bucket; `web/scanalyzers.css`.
 
 To use it, play music into the meters and open ANALYZERS ▸ SCANALYZERS. Each module's own repo has its steps. The third
-bucket of that view holds two [CM-14 Real-time Analysers](https://github.com/WardBeckSystems/RTA.WBSps.ca) and a
-[CM-15 Transfer Function Analyser](https://github.com/WardBeckSystems/Transfer-Function.WBSps.ca), which the Audio Tap runs.
+bucket of that view holds two [CM-14 Real-time Analysers](https://github.com/WardBeckSystems/CM-14-RTA.WBSps.ca) and a
+[CM-15 Transfer Function Analyser](https://github.com/WardBeckSystems/CM-15-Transfer-Function.WBSps.ca), which the Audio Tap runs.
 
 To reuse the analysis, take `ScanEngine` (`web/engine.ts`): it needs no page ([the example](docs/example.ts)). The FFT, the
 pitch detector and the chord, key and tempo finders are plain functions too.
