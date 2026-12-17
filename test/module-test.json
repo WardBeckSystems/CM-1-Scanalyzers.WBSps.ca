@@ -1,7 +1,7 @@
 {
   "views": [
     {"view": "scanalyzers", "minModules": 4, "models": ["CM-1", "CM-2", "CM-3", "CM-4"], "selectors": {".sz-screen": 4}},
-    {"view": "scanalyzers", "tab": 2, "minModules": 3, "models": ["CM-5", "CM-6", "CM-7"]}
+    {"view": "scanalyzers", "tab": "SPECTRUM", "minModules": 3, "models": ["CM-5", "CM-6", "CM-7"]}
   ],
   "checks": ["node --test Scanalyzers.WBSps.ca/test/pitch.test.mjs", "node --test Scanalyzers.WBSps.ca/CM-2.WBSps.ca/test/midi-file.test.mjs"]
 }
