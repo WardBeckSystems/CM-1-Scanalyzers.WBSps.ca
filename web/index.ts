@@ -60,6 +60,8 @@ export class ScanalyzersView {
   /** The number of windows back from now (the wheel); 0 = live. */
   private back = 0;
   private dirty = true;
+  /** True while no input comes: CM-5, CM-6 and CM-7 then show their scale and NO INPUT. */
+  private quiet = true;
   private screens = new Map<string, string>();
   /** What the beat lamps, the tuner and the chord box show now (drawn again only after a change). */
   private beat = -2;
@@ -71,7 +73,12 @@ export class ScanalyzersView {
   build(): this {
     // Lazy: the metered blocks go to the analysis only while the rack is on the screen (else the tap is off and the worker ended).
     const tap = (l: Float32Array, r: Float32Array, rate: number) => scan.push(l, r, rate);
-    const frames = new ShownFrames(() => { if (!this.dirty) return; this.dirty = false; this.paint(); });
+    const frames = new ShownFrames(() => {
+      if (scan.quiet !== this.quiet) { this.quiet = !this.quiet; this.dirty = true; }
+      if (!this.dirty) return;
+      this.dirty = false;
+      this.paint();
+    });
     onShown(this.el, (on) => {
       if (on) { scan.start(); audio.blockTaps.add(tap); this.dirty = true; }
       else { audio.blockTaps.delete(tap); scan.stop(); }
@@ -81,6 +88,8 @@ export class ScanalyzersView {
     // CM-10 4D FACE BALL (Visualizers.WBSps.ca, through the shell src/modules/faceball.ts) beside the music modules
     // when their rack has 3 free blanks (user, 2026-12-08). It is a spare (rack-ratio.ts): it uses only the blanks' room.
     this.el.innerHTML = `<div class="wbs-bay ir-bay sz-bay">${MODS.map((m) => this.slot(m) + (m.id === 'guitar' ? `<div class="ir-slot sz-slot sz-spare" data-rack-spare data-rack-units="3" style="display:none;width:525px;min-width:525px">${faceBallFace()}</div>` : '')).join('')}</div>`;
+    // Each window draws when its tab opens. Why: without input nothing else draws it, and its scale did not show.
+    for (const c of this.el.querySelectorAll('canvas[data-sz-hist]')) onShown(c, (on) => { if (on) this.dirty = true; });
     const ball = this.el.querySelector<HTMLCanvasElement>('.sz-spare canvas');
     if (ball) new FaceBall(ball);
     this.el.addEventListener('wheel', (e) => {
@@ -206,9 +215,10 @@ export class ScanalyzersView {
     const t = tuning(now?.hz ?? -1);
     this.screen('guitar0', t ? `${ascii(t.note)} ${t.cents >= 0 ? '+' : ''}${t.cents}C` : '--', 9);
     const pk = now && now.peakHz > 0 ? now : null;
-    this.screen('spectrum0', pk ? `${ascii(noteName(Math.round(69 + 12 * Math.log2(pk.peakHz / 440))))} ${hzText(pk.peakHz)}` : '--', 9);
-    this.screen('waterfall0', pk ? `${Math.round(pk.peakDb)} DBFS` : '-- DBFS', 9);
-    this.screen('assay0', now && now.crest > 0 ? `CF ${now.crest.toFixed(1)}DB` : 'CF --', 9);
+    const none = live && this.quiet;
+    this.screen('spectrum0', none ? 'NO INPUT' : pk ? `${ascii(noteName(Math.round(69 + 12 * Math.log2(pk.peakHz / 440))))} ${hzText(pk.peakHz)}` : '--', 9);
+    this.screen('waterfall0', none ? 'NO INPUT' : pk ? `${Math.round(pk.peakDb)} DBFS` : '-- DBFS', 9);
+    this.screen('assay0', none ? 'NO INPUT' : now && now.crest > 0 ? `CF ${now.crest.toFixed(1)}DB` : 'CF --', 9);
     const beat = live ? scan.beatInBar : -1;
     if (beat !== this.beat) {
       this.beat = beat;
@@ -222,7 +232,7 @@ export class ScanalyzersView {
       if (id === 'chords') { if (slow) drawGuesses(g, h, end); else drawChords(g, rows); }
       else if (id === 'notes') drawNotes(g, rows);
       else if (id === 'rhythm') drawRhythm(g, rows);
-      else if (id === 'spectrum') drawSpectrum(g, rows);
+      else if (id === 'spectrum') drawSpectrum(g, none ? [] : rows); // The spectrum is now: without input it is only the scale.
       else if (id === 'waterfall') { if (ridge) drawRidges(g, rows); else drawWaterfall(g, rows); }
       else if (id === 'assay') drawAssay(g, rows);
       else drawCents(g, rows);
