@@ -3,11 +3,11 @@
 import { ScanEngine } from '../web/engine';
 
 const engine = new ScanEngine();
-const chord = [261.63, 329.63, 392.0]; // C, E, G in Hz
+const chord = [261.63, 329.63, 392.0]; // C, E, G in hertz
 for (let at = 0; at < 96000; at += 1024) {
-  const block = Float32Array.from({ length: 1024 }, (_, i) =>
-    chord.reduce((sum, hz) => sum + 0.1 * Math.sin((2 * Math.PI * hz * (at + i)) / 48000), 0));
+  const block = Float32Array.from({ length: 1024 }, (_, sampleIndex) =>
+    chord.reduce((sum, hertz) => sum + 0.1 * Math.sin((2 * Math.PI * hertz * (at + sampleIndex)) / 48000), 0));
   engine.push(block, block, 48000); // left, right, the sample rate
 }
-const now = engine.history.at(-1); // a window each 0.1 s: voices, chord, beat, pitch, spectrum …
-console.log(engine.chord, now?.peakHertz, 'Hz', now?.crest, 'dB crest');
+const now = engine.history.at(-1); // a window each 0.1 seconds: voices, chord, beat, pitch, spectrum …
+console.log(engine.chord, now?.peakHertz, 'hertz', now?.crest, 'decibels crest');

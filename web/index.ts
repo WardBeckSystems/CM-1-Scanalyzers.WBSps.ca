@@ -21,14 +21,14 @@ import { audio } from '../../src/audio/audio-engine';
 import { scan } from './scan';
 import { onShown, ShownFrames } from '../../src/modules/visible-loop';
 import { chordOdds, noteName, VOICES } from './glide';
-import { ascii, clamp, dotMatrix, sized, Z, Z0 } from './kit';
+import { ascii, clamp, dotMatrix, sized, zoom, ZOOM_START } from './kit';
 import { BLOCK, drawChords, drawGuesses, sumChroma } from '../CM-1.WBSps.ca/web/CM-1';
 import { drawNotes } from '../CM-2.WBSps.ca/web/CM-2';
 import { downloadMidi, hasNotes } from '../CM-2.WBSps.ca/web/midi-file';
 import { drawRhythm } from '../CM-3.WBSps.ca/web/CM-3';
 import { FaceBall, faceBallFace } from '../../src/modules/faceball';
 import { drawCents, drawShape, drawTuner, tuning } from '../CM-4.WBSps.ca/web/CM-4';
-import { drawSpectrum, hzText } from '../CM-5.WBSps.ca/web/CM-5';
+import { drawSpectrum, hertzText } from '../CM-5.WBSps.ca/web/CM-5';
 import { drawRidges, drawWaterfall } from '../CM-6.WBSps.ca/web/CM-6';
 import { drawAssay } from '../CM-7.WBSps.ca/web/CM-7';
 
@@ -96,7 +96,7 @@ export class ScanalyzersView {
       if (!(e.target as HTMLElement).closest('.sz-hist')) return;
       e.preventDefault();
       if (e.ctrlKey) this.zoom(e);
-      else this.back = clamp(this.back + Math.sign(e.deltaY) * Math.max(1, Math.round(20 / Z.row)), 0, Math.max(0, scan.history.length - 10));
+      else this.back = clamp(this.back + Math.sign(e.deltaY) * Math.max(1, Math.round(20 / zoom.row)), 0, Math.max(0, scan.history.length - 10));
       this.dirty = true;
     }, { passive: false });
     // Fingers (touch audit, 2026-12-12): one finger drags the history back and forth; two fingers pinch to zoom, as Ctrl+wheel does.
@@ -108,7 +108,7 @@ export class ScanalyzersView {
       if (!c || e.pointerType === 'mouse') return;
       c.setPointerCapture(e.pointerId);
       fingers.set(e.pointerId, [e.clientX, e.clientY]);
-      if (fingers.size === 2) { drag = null; pinch = { d: gap(), row: Z.row, lo: Z.lo, hi: Z.hi, cents: Z.cents }; }
+      if (fingers.size === 2) { drag = null; pinch = { d: gap(), row: zoom.row, lo: zoom.lowestNote, hi: zoom.highestNote, cents: zoom.cents }; }
       else if (fingers.size === 1) drag = { y: e.clientY, back: this.back };
     });
     this.el.addEventListener('pointermove', (e) => {
@@ -116,11 +116,11 @@ export class ScanalyzersView {
       fingers.set(e.pointerId, [e.clientX, e.clientY]);
       const c = e.target as HTMLCanvasElement;
       if (pinch && fingers.size >= 2) {
-        Object.assign(Z, { row: pinch.row, lo: pinch.lo, hi: pinch.hi, cents: pinch.cents });
+        Object.assign(zoom, { row: pinch.row, lo: pinch.lo, hi: pinch.hi, cents: pinch.cents });
         const [a, b] = [...fingers.values()], r = c.getBoundingClientRect();
         this.zoomBy(gap() / pinch.d, c, ((a[0] + b[0]) / 2 - r.left) / (r.width || 1));
       } else if (drag) {
-        this.back = clamp(drag.back + Math.round((e.clientY - drag.y) / Math.max(1, Z.row)), 0, Math.max(0, scan.history.length - 10));
+        this.back = clamp(drag.back + Math.round((e.clientY - drag.y) / Math.max(1, zoom.row)), 0, Math.max(0, scan.history.length - 10));
         this.dirty = true;
       }
     });
@@ -138,7 +138,7 @@ export class ScanalyzersView {
       k.setAttribute('aria-pressed', String(on));
       this.dirty = true;
     });
-    this.el.addEventListener('dblclick', (e) => { if ((e.target as HTMLElement).closest('.sz-hist')) { this.back = 0; Object.assign(Z, Z0); this.dirty = true; } });
+    this.el.addEventListener('dblclick', (e) => { if ((e.target as HTMLElement).closest('.sz-hist')) { this.back = 0; Object.assign(zoom, ZOOM_START); this.dirty = true; } });
     return this;
   }
 
@@ -151,13 +151,13 @@ export class ScanalyzersView {
   /** Zooms in by `f` (> 1) or out, about the position `fx` (0 … 1) across `c`. Why: the wheel and the pinch use it. */
   private zoomBy(f: number, c: HTMLCanvasElement, fx: number): void {
     fx = clamp(fx, 0, 1);
-    Z.row = clamp(Z.row * f, 0.5, 24);
+    zoom.row = clamp(zoom.row * f, 0.5, 24);
     if (c.dataset.szHist === 'notes') {
-      const mid = Z.lo + fx * (Z.hi - Z.lo);
-      const span = clamp((Z.hi - Z.lo) / f, 6, Z0.hi - Z0.lo);
-      Z.lo = clamp(mid - fx * span, Z0.lo, Z0.hi - span);
-      Z.hi = Z.lo + span;
-    } else if (c.dataset.szHist === 'guitar') Z.cents = clamp(Z.cents / f, 5, 50);
+      const mid = zoom.lowestNote + fx * (zoom.highestNote - zoom.lowestNote);
+      const span = clamp((zoom.highestNote - zoom.lowestNote) / f, 6, ZOOM_START.highestNote - ZOOM_START.lowestNote);
+      zoom.lowestNote = clamp(mid - fx * span, ZOOM_START.lowestNote, ZOOM_START.highestNote - span);
+      zoom.highestNote = zoom.lowestNote + span;
+    } else if (c.dataset.szHist === 'guitar') zoom.cents = clamp(zoom.cents / f, 5, 50);
     this.dirty = true;
   }
 
@@ -216,7 +216,7 @@ export class ScanalyzersView {
     this.screen('guitar0', t ? `${ascii(t.note)} ${t.cents >= 0 ? '+' : ''}${t.cents}C` : '--', 9);
     const pk = now && now.peakHertz > 0 ? now : null;
     const none = live && this.quiet;
-    this.screen('spectrum0', none ? 'NO INPUT' : pk ? `${ascii(noteName(Math.round(69 + 12 * Math.log2(pk.peakHertz / 440))))} ${hzText(pk.peakHertz)}` : '--', 9);
+    this.screen('spectrum0', none ? 'NO INPUT' : pk ? `${ascii(noteName(Math.round(69 + 12 * Math.log2(pk.peakHertz / 440))))} ${hertzText(pk.peakHertz)}` : '--', 9);
     this.screen('waterfall0', none ? 'NO INPUT' : pk ? `${Math.round(pk.peakDecibels)} DBFS` : '-- DBFS', 9);
     this.screen('assay0', none ? 'NO INPUT' : now && now.crest > 0 ? `CF ${now.crest.toFixed(1)}DB` : 'CF --', 9);
     const beat = live ? scan.beatInBar : -1;
@@ -224,7 +224,7 @@ export class ScanalyzersView {
       this.beat = beat;
       this.el.querySelectorAll<HTMLElement>('[data-sz-beat]').forEach((b) => b.classList.toggle('sz-on', Number(b.dataset.szBeat) === beat));
     }
-    const rows = h.slice(Math.max(0, end - Math.ceil(800 / Z.row)), end).reverse(); // The newest first.
+    const rows = h.slice(Math.max(0, end - Math.ceil(800 / zoom.row)), end).reverse(); // The newest first.
     for (const c of this.el.querySelectorAll<HTMLCanvasElement>('canvas[data-sz-hist]')) {
       const g = sized(c);
       if (!g) continue;
