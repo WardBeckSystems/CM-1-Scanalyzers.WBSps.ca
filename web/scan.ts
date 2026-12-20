@@ -6,17 +6,17 @@
  * Why:
  * - Lazy (user, 2026-12-04: "if not on screen … not consuming things"): the worker starts when the rack comes on the
  *   screen (start) and ends when it goes (stop). The history grows only while the rack shows.
- * - Nothing older than 5 minutes (user, 2026-12-05: "no more than 5 min history ever"): each window gets a time
+ * - Nothing older than 5 minutes (user, 2026-12-05: "no more than 5 `min` history ever"): each window gets a time
  *   stamp when it arrives, and the purge uses the wall clock, on the screen or off.
  * Used by: index.ts.
  */
 import type { Key } from './glide';
 import type { AnalysisWindow } from './engine';
 
-/** The max. number of windows: five minutes, as in engine.ts. */
+/** The most windows kept: five minutes, as in engine.ts. */
 const KEEP = 3000;
-/** The max. age of a window, in ms (5 minutes). */
-const MAX_AGE_MS = 5 * 60 * 1000;
+/** The greatest age of a window, in milliseconds (5 minutes). */
+const OLDEST_AGE_MILLISECONDS = 5 * 60 * 1000;
 
 /** The history, the key, the tempo and the beat that the worker sends, and the start and stop of the worker. Why: one object, `scan`. */
 class Scan {
@@ -26,7 +26,7 @@ class Scan {
   beatInBar = -1;
   /** The time of the last block (performance.now()). */
   private pushedAt = -Infinity;
-  /** True when no block came in the last 300 ms, as on CM-12 (Visualizers). Why: CM-5, CM-6 and CM-7 then say NO INPUT. */
+  /** True when no block came in the last 300 milliseconds, as on CM-12 (Visualizers). Why: CM-5, CM-6 and CM-7 then say NO INPUT. */
   get quiet(): boolean { return performance.now() - this.pushedAt > 300; }
   private changed = new Set<() => void>();
   private worker: Worker | null = null;
@@ -35,26 +35,26 @@ class Scan {
   constructor() { setInterval(() => this.purge(), 5000); }
   /** Removes each window older than 5 minutes. Why: the worker's audio clock starts again at each start, so the wall clock decides. */
   private purge(): void {
-    const old = performance.now() - MAX_AGE_MS;
-    let n = 0;
-    while (n < this.at.length && this.at[n]! < old) n++;
-    if (this.history.length > KEEP) n = Math.max(n, this.history.length - KEEP);
-    if (!n) return;
-    this.history.splice(0, n);
-    this.at.splice(0, n);
-    this.changed.forEach((fn) => fn());
+    const old = performance.now() - OLDEST_AGE_MILLISECONDS;
+    let removeCount = 0;
+    while (removeCount < this.at.length && this.at[removeCount]! < old) removeCount++;
+    if (this.history.length > KEEP) removeCount = Math.max(removeCount, this.history.length - KEEP);
+    if (!removeCount) return;
+    this.history.splice(0, removeCount);
+    this.at.splice(0, removeCount);
+    this.changed.forEach((listener) => listener());
   }
   /** Starts the analysis: makes the worker. Why: the rack comes on the screen. */
   start(): void {
     if (this.worker) return;
     this.worker = new Worker(new URL('./worker.ts', import.meta.url), { type: 'module' });
-    this.worker.onmessage = (m: MessageEvent<{ win: AnalysisWindow; key: Key | null; bpm: number; beatInBar: number }>) => {
-      const d = m.data;
-      this.history.push(d.win);
+    this.worker.onmessage = (message: MessageEvent<{ analysisWindow: AnalysisWindow; key: Key | null; bpm: number; beatInBar: number }>) => {
+      const reply = message.data;
+      this.history.push(reply.analysisWindow);
       this.at.push(performance.now());
       this.purge();
-      this.key = d.key; this.bpm = d.bpm; this.beatInBar = d.beatInBar;
-      this.changed.forEach((fn) => fn());
+      this.key = reply.key; this.bpm = reply.bpm; this.beatInBar = reply.beatInBar;
+      this.changed.forEach((listener) => listener());
     };
   }
   /** Stops the analysis: ends the worker. Nothing runs, and the purge removes the old history. Why: the rack goes off the screen. */
@@ -63,16 +63,16 @@ class Scan {
     this.worker = null;
     this.beatInBar = -1;
   }
-  /** Calls fn after each new window or purge. Why: the rack draws again. */
-  onChange(fn: () => void): void { this.changed.add(fn); }
-  /** Sends one metered block to the worker: L and R mixed to mono, transferred (not copied two times). Why: the engine's block tap calls it. */
-  push(l: Float32Array, r: Float32Array, rate: number): void {
+  /** Calls the listener after each new window or purge. Why: the rack draws again. */
+  onChange(listener: () => void): void { this.changed.add(listener); }
+  /** Sends one metered block to the worker: left and right mixed to mono, transferred (not copied two times). Why: the engine's block tap calls it. */
+  push(left: Float32Array, right: Float32Array, rate: number): void {
     this.pushedAt = performance.now();
     if (!this.worker) return;
-    const x = new Float32Array(l.length);
-    const both = r && r.length === l.length && r !== l;
-    for (let i = 0; i < x.length; i++) x[i] = both ? (l[i]! + r[i]!) * 0.5 : l[i]!;
-    this.worker.postMessage({ x, rate }, [x.buffer]);
+    const samples = new Float32Array(left.length);
+    const both = right && right.length === left.length && right !== left;
+    for (let index = 0; index < samples.length; index++) samples[index] = both ? (left[index]! + right[index]!) * 0.5 : left[index]!;
+    this.worker.postMessage({ samples, rate }, [samples.buffer]);
   }
 }
 

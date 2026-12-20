@@ -1,7 +1,7 @@
 // Part of the APK.audio project — http://APK.audio — made by Anthony Kuzub
 // MIT Licence. Free, for everyone, for ever. Full text in LICENSE at the root.
 /**
- * Guitar chord theory, pure functions (no DOM): the page (app.js) draws what
+ * Guitar chord theory, pure functions (no DOM (Document Object Model)): the page (app.js) draws what
  * these return and the tests (test/chords.test.js) hold them.
  *
  *   parseChord('Am7/G')         → { root, quality, bass, ... } or null
@@ -14,7 +14,7 @@
  * A shape is six frets, low E to high E: a number (0 = open) or null (muted).
  */
 
-/** Standard tuning, low to high, as MIDI note numbers: E2 A2 D3 G3 B3 E4. */
+/** Standard tuning, low to high, as MIDI (Musical Instrument Digital Interface) note numbers: E2 A2 D3 G3 B3 E4. */
 export const TUNING = [40, 45, 50, 55, 59, 64];
 export const STRING_NAMES = ['E', 'A', 'D', 'G', 'B', 'e'];
 
@@ -68,15 +68,15 @@ const ALIASES = {
     'min6': 'm6', 'madd2': 'madd9'
 };
 
-const mod12 = (n) => ((n % 12) + 12) % 12;
+const wrapOctave = (semitones) => ((semitones % 12) + 12) % 12;
 
-/** 'C#' / 'Db' / 'B♭' → pitch class, or null. */
+/** `C#` / `Db` / `B♭` → pitch class, or null. */
 export function notePc(name) {
-    const m = /^([A-Ga-g])([#♯b♭]*)$/.exec(String(name || '').trim());
-    if (!m) return null;
-    let pc = LETTER_PC[m[1].toUpperCase()];
-    for (const a of m[2]) pc += (a === '#' || a === '♯') ? 1 : -1;
-    return mod12(pc);
+    const match = /^([A-Ga-g])([#♯b♭]*)$/.exec(String(name || '').trim());
+    if (!match) return null;
+    let pc = LETTER_PC[match[1].toUpperCase()];
+    for (const accidental of match[2]) pc += (accidental === '#' || accidental === '♯') ? 1 : -1;
+    return wrapOctave(pc);
 }
 
 /** Flats for roots spelled with b and for F, Bb, Eb… keys; sharps otherwise. */
@@ -85,7 +85,7 @@ export function prefersFlats(rootName) {
 }
 
 export function pcName(pc, flats = false) {
-    return (flats ? FLATS : SHARPS)[mod12(pc)];
+    return (flats ? FLATS : SHARPS)[wrapOctave(pc)];
 }
 
 /**
@@ -93,31 +93,31 @@ export function pcName(pc, flats = false) {
  * name is not one this table knows.
  */
 export function parseChord(text) {
-    const s = String(text || '').trim().replace(/♭/g, 'b').replace(/♯/g, '#');
-    const m = /^([A-G](?:#|b)?)(.*)$/.exec(s);
-    if (!m) return null;
-    let rest = m[2].trim();
+    const cleaned = String(text || '').trim().replace(/♭/g, 'b').replace(/♯/g, '#');
+    const match = /^([A-G](?:#|b)?)(.*)$/.exec(cleaned);
+    if (!match) return null;
+    let rest = match[2].trim();
     let bassName = null;
     // A slash bass names a note; the slash inside '6/9' does not, so it stays.
     const slash = /^(.*)\/([A-G](?:#|b)?)$/.exec(rest);
     if (slash) { rest = slash[1]; bassName = slash[2]; }
     const suffix = Object.prototype.hasOwnProperty.call(ALIASES, rest) ? ALIASES[rest] : rest;
-    const quality = QUALITIES.find(q => q.suffix === suffix);
+    const quality = QUALITIES.find(candidate => candidate.suffix === suffix);
     if (!quality) return null;
-    return makeChord(m[1], quality, bassName);
+    return makeChord(match[1], quality, bassName);
 }
 
 /** A chord from a root spelling, a QUALITIES row (or its suffix) and an optional bass. */
 export function makeChord(rootName, quality, bassName = null) {
-    const q = typeof quality === 'string' ? QUALITIES.find(x => x.suffix === quality) : quality;
+    const row = typeof quality === 'string' ? QUALITIES.find(candidate => candidate.suffix === quality) : quality;
     const rootPc = notePc(rootName);
-    if (!q || rootPc === null) return null;
+    if (!row || rootPc === null) return null;
     const flats = prefersFlats(rootName);
     const bassPc = bassName === null || bassName === undefined ? null : notePc(bassName);
     const chord = {
-        root: rootName, rootPc, quality: q, flats,
+        root: rootName, rootPc, quality: row, flats,
         bassPc: bassPc === null ? rootPc : bassPc,
-        tones: q.iv.map((iv, i) => ({ pc: mod12(rootPc + iv), deg: q.deg[i], iv }))
+        tones: row.iv.map((iv, toneIndex) => ({ pc: wrapOctave(rootPc + iv), deg: row.deg[toneIndex], iv }))
     };
     chord.name = chordName(chord);
     return chord;
@@ -131,47 +131,47 @@ export function chordName(chord, bassPc = chord.bassPc) {
 
 /** The degree a pitch class plays in this chord ('R', 'b3', '5'…), or ''. */
 export function degreeOf(chord, pc) {
-    const t = chord.tones.find(x => x.pc === mod12(pc));
-    return t ? t.deg : '';
+    const tone = chord.tones.find(candidate => candidate.pc === wrapOctave(pc));
+    return tone ? tone.deg : '';
 }
 
 const ORDINALS = ['Root position', '1st inversion', '2nd inversion', '3rd inversion', '4th inversion'];
 
-/** Each inversion the chord has: n = 0 root position, 1 = third in the bass… */
+/** Each inversion the chord has: n = 0 root position, 1 = third in the bass… (`n` is the inversion number). */
 export function inversionBasses(chord) {
-    return chord.tones.map((t, n) => ({ n, label: ORDINALS[n] || `${n}th inversion`, short: n === 0 ? 'Root' : ORDINALS[n].split(' ')[0], pc: t.pc, deg: t.deg }));
+    return chord.tones.map((tone, inversion) => ({ n: inversion, label: ORDINALS[inversion] || `${inversion}th inversion`, short: inversion === 0 ? 'Root' : ORDINALS[inversion].split(' ')[0], pc: tone.pc, deg: tone.deg }));
 }
 
 /** Which inversion a bass note makes (0…), or -1 when the bass is not a chord tone. */
 export function inversionOf(chord, bassPc) {
-    return chord.tones.findIndex(t => t.pc === mod12(bassPc));
+    return chord.tones.findIndex(tone => tone.pc === wrapOctave(bassPc));
 }
 
 export function inversionLabel(chord, bassPc) {
-    const n = inversionOf(chord, bassPc);
-    return n < 0 ? `${pcName(bassPc, chord.flats)} in the bass` : (ORDINALS[n] || `${n}th inversion`);
+    const inversion = inversionOf(chord, bassPc);
+    return inversion < 0 ? `${pcName(bassPc, chord.flats)} in the bass` : (ORDINALS[inversion] || `${inversion}th inversion`);
 }
 
 /** The sounding MIDI notes of a shape, low to high (muted strings left out). */
 export function shapeNotes(frets) {
-    return frets.map((f, s) => f === null || f === undefined ? null : TUNING[s] + f).filter(n => n !== null);
+    return frets.map((fret, stringIndex) => fret === null || fret === undefined ? null : TUNING[stringIndex] + fret).filter(note => note !== null);
 }
 
 /** Fretting fingers a shape needs, counting a barre at its lowest fret as one. */
 export function fingering(frets) {
-    const fretted = frets.map((f, s) => ({ f, s })).filter(x => x.f !== null && x.f > 0);
+    const fretted = frets.map((fret, stringIndex) => ({ fret, stringIndex })).filter(entry => entry.fret !== null && entry.fret > 0);
     if (!fretted.length) return { fingers: 0, barre: null };
-    const low = Math.min(...fretted.map(x => x.f));
-    const atLow = fretted.filter(x => x.f === low);
+    const low = Math.min(...fretted.map(entry => entry.fret));
+    const atLow = fretted.filter(entry => entry.fret === low);
     if (fretted.length <= 4 && atLow.length < 2) return { fingers: fretted.length, barre: null };
     if (atLow.length >= 2) {
         // A barre at `low` from its lowest string up to the top string it covers;
         // every sounding string under it must be at or above the barre fret.
-        const from = atLow[0].s, to = atLow[atLow.length - 1].s;
+        const from = atLow[0].stringIndex, to = atLow[atLow.length - 1].stringIndex;
         let ok = true;
-        for (let s = from; s <= to; s++) if (frets[s] === 0) ok = false;
+        for (let stringIndex = from; stringIndex <= to; stringIndex++) if (frets[stringIndex] === 0) ok = false;
         if (ok) {
-            const above = fretted.filter(x => x.f > low).length;
+            const above = fretted.filter(entry => entry.fret > low).length;
             const asBarre = 1 + above;
             if (fretted.length <= 4 && fretted.length <= asBarre) return { fingers: fretted.length, barre: null };
             return { fingers: asBarre, barre: { fret: low, from, to } };
@@ -187,47 +187,47 @@ export function fingering(frets) {
  * chord tone present (an optional perfect fifth may be dropped), muted strings
  * only from the low side plus at most one more.
  */
-export function voicings(chord, bassPc = chord.bassPc, { maxFret = 15, span = 3, limit = 40 } = {}) {
-    const pcs = new Set(chord.tones.map(t => t.pc));
-    const optional = new Set((chord.quality.opt || []).map(iv => mod12(chord.rootPc + iv)));
+export function voicings(chord, bassPc = chord.bassPc, { maxFret: highestFret = 15, span = 3, limit = 40 } = {}) {
+    const pcs = new Set(chord.tones.map(tone => tone.pc));
+    const optional = new Set((chord.quality.opt || []).map(iv => wrapOctave(chord.rootPc + iv)));
     const required = [...pcs].filter(pc => !optional.has(pc));
-    const minStrings = chord.tones.length <= 2 ? 2 : 4;
+    const fewestStrings = chord.tones.length <= 2 ? 2 : 4;
     const found = new Map();
 
-    for (let base = 0; base <= maxFret - span; base++) {
-        const lo = Math.max(1, base), hi = base + span;
+    for (let base = 0; base <= highestFret - span; base++) {
+        const lowFret = Math.max(1, base), highFret = base + span;
         const options = TUNING.map((open) => {
-            const opts = [null];
-            if (pcs.has(mod12(open))) opts.push(0);
-            for (let f = lo; f <= hi; f++) if (pcs.has(mod12(open + f))) opts.push(f);
-            return opts;
+            const choices = [null];
+            if (pcs.has(wrapOctave(open))) choices.push(0);
+            for (let fret = lowFret; fret <= highFret; fret++) if (pcs.has(wrapOctave(open + fret))) choices.push(fret);
+            return choices;
         });
         const frets = new Array(6);
-        const walk = (s) => {
-            if (s === 6) { consider(frets.slice()); return; }
-            for (const o of options[s]) { frets[s] = o; walk(s + 1); }
+        const walk = (stringIndex) => {
+            if (stringIndex === 6) { consider(frets.slice()); return; }
+            for (const option of options[stringIndex]) { frets[stringIndex] = option; walk(stringIndex + 1); }
         };
         walk(0);
     }
 
     function consider(frets) {
-        const sounding = frets.filter(f => f !== null).length;
-        if (sounding < minStrings) return;
-        const first = frets.findIndex(f => f !== null);
-        if (mod12(TUNING[first] + frets[first]) !== mod12(bassPc)) return;
+        const sounding = frets.filter(fret => fret !== null).length;
+        if (sounding < fewestStrings) return;
+        const first = frets.findIndex(fret => fret !== null);
+        if (wrapOctave(TUNING[first] + frets[first]) !== wrapOctave(bassPc)) return;
         // Mutes: the low-side run is free; anything above the bass costs.
-        const innerMutes = frets.slice(first).filter(f => f === null).length;
+        const innerMutes = frets.slice(first).filter(fret => fret === null).length;
         if (innerMutes > 1) return;
-        const fretted = frets.filter(f => f !== null && f > 0);
+        const fretted = frets.filter(fret => fret !== null && fret > 0);
         if (fretted.length && Math.max(...fretted) - Math.min(...fretted) > span) return;
-        const have = new Set(frets.map((f, s) => f === null ? null : mod12(TUNING[s] + f)).filter(x => x !== null));
+        const have = new Set(frets.map((fret, stringIndex) => fret === null ? null : wrapOctave(TUNING[stringIndex] + fret)).filter(pitchClass => pitchClass !== null));
         if (!required.every(pc => have.has(pc))) return;
         const { fingers, barre } = fingering(frets);
         if (fingers > 4) return;
-        const key = frets.map(f => f === null ? 'x' : f).join(',');
+        const key = frets.map(fret => fret === null ? 'x' : fret).join(',');
         if (found.has(key)) return;
         const low = fretted.length ? Math.min(...fretted) : 0;
-        const opens = frets.filter(f => f === 0).length;
+        const opens = frets.filter(fret => fret === 0).length;
         const missing = [...pcs].filter(pc => !have.has(pc)).length;
         const topMuted = frets[5] === null ? 1 : 0;
         // Lower is better: near the nut, many strings, few fingers, open strings,
@@ -236,53 +236,53 @@ export function voicings(chord, bassPc = chord.bassPc, { maxFret = 15, span = 3,
             + innerMutes * 3 + topMuted * 2 + missing * 1.5
             // Ties: the tighter hand, then the lower frets.
             + (fretted.length ? (Math.max(...fretted) - low) * 0.3 : 0)
-            + fretted.reduce((a, f) => a + f, 0) * 0.05;
+            + fretted.reduce((total, fret) => total + fret, 0) * 0.05;
         found.set(key, { frets, score, fingers, barre, position: low });
     }
 
-    return [...found.values()].sort((a, b) => a.score - b.score || a.position - b.position).slice(0, limit);
+    return [...found.values()].sort((first, second) => first.score - second.score || first.position - second.position).slice(0, limit);
 }
 
 /** The first fret a five-fret diagram should show so the whole shape fits. */
 export function windowStart(frets, rows = 5) {
-    const fretted = frets.filter(f => f !== null && f > 0);
+    const fretted = frets.filter(fret => fret !== null && fret > 0);
     if (!fretted.length) return 1;
-    const hi = Math.max(...fretted), lo = Math.min(...fretted);
-    if (hi <= rows) return 1;
-    return lo;
+    const highFret = Math.max(...fretted), lowFret = Math.min(...fretted);
+    if (highFret <= rows) return 1;
+    return lowFret;
 }
 
 /**
  * What a shape could be: every reading of its notes as a chord in the table,
  * best first. The lowest note decides root position, inversion or slash bass.
  */
-export function identify(frets, opts = {}) {
-    return identifyNotes(frets.map((f, s) => f === null || f === undefined ? null : TUNING[s] + f), opts);
+export function identify(frets, options = {}) {
+    return identifyNotes(frets.map((fret, stringIndex) => fret === null || fret === undefined ? null : TUNING[stringIndex] + fret), options);
 }
 
 /** The same reading for MIDI notes (Tune of Day's chord): the lowest is the bass. */
 export function identifyNotes(notes, { flats = null } = {}) {
-    const sounding = notes.filter(n => n !== null && n !== undefined).sort((a, b) => a - b);
+    const sounding = notes.filter(note => note !== null && note !== undefined).sort((first, second) => first - second);
     if (sounding.length < 2) return [];
-    const bassPc = mod12(sounding[0]);
-    const have = new Set(sounding.map(mod12));
+    const bassPc = wrapOctave(sounding[0]);
+    const have = new Set(sounding.map(wrapOctave));
     const out = [];
     const tryReadings = (pcs, slashPenalty) => {
         for (const rootPc of pcs) {
-            for (let qi = 0; qi < QUALITIES.length; qi++) {
-                const q = QUALITIES[qi];
-                const tones = q.iv.map(iv => mod12(rootPc + iv));
+            for (let qualityIndex = 0; qualityIndex < QUALITIES.length; qualityIndex++) {
+                const quality = QUALITIES[qualityIndex];
+                const tones = quality.iv.map(iv => wrapOctave(rootPc + iv));
                 const toneSet = new Set(tones);
                 if (![...pcs].every(pc => toneSet.has(pc))) continue;
                 const missing = tones.filter(pc => !pcs.has(pc));
-                const optional = new Set((q.opt || []).map(iv => mod12(rootPc + iv)));
+                const optional = new Set((quality.opt || []).map(iv => wrapOctave(rootPc + iv)));
                 if (missing.some(pc => !optional.has(pc))) continue;
                 if (!missing.length && toneSet.size !== pcs.size) continue;
                 const useFlats = flats === null ? false : flats;
                 const rootName = useFlats ? FLATS[rootPc] : ROOTS[rootPc];
-                const chord = makeChord(rootName, q, pcName(bassPc, prefersFlats(rootName)));
-                const inv = inversionOf(chord, bassPc);
-                const score = qi * 0.15 + missing.length * 2 + (inv > 0 ? 1 + inv * 0.3 : 0) + slashPenalty;
+                const chord = makeChord(rootName, quality, pcName(bassPc, prefersFlats(rootName)));
+                const inversion = inversionOf(chord, bassPc);
+                const score = qualityIndex * 0.15 + missing.length * 2 + (inversion > 0 ? 1 + inversion * 0.3 : 0) + slashPenalty;
                 out.push({ chord, name: chord.name, inversion: inversionLabel(chord, bassPc), omitted: missing.map(pc => degreeOf(chord, pc)), score });
             }
         }
@@ -291,22 +291,22 @@ export function identifyNotes(notes, { flats = null } = {}) {
     // Nothing fits all the notes: read the upper notes as a chord over a foreign bass.
     if (!out.length && have.size > 2) {
         const upper = new Set([...have].filter(pc => pc !== bassPc));
-        if (sounding.slice(1).some(n => mod12(n) === bassPc)) upper.add(bassPc);
+        if (sounding.slice(1).some(note => wrapOctave(note) === bassPc)) upper.add(bassPc);
         tryReadings(upper, 4);
     }
     const seen = new Set();
-    return out.sort((a, b) => a.score - b.score).filter(r => !seen.has(r.name) && seen.add(r.name));
+    return out.sort((first, second) => first.score - second.score).filter(reading => !seen.has(reading.name) && seen.add(reading.name));
 }
 
 /** '0 2 2 1 0 x' style compact shape, low E first: 'x02210'. Frets ≥ 10 get dashes. */
 export function shapeCode(frets) {
-    const wide = frets.some(f => f !== null && f >= 10);
-    return frets.map(f => f === null ? 'x' : String(f)).join(wide ? '-' : '');
+    const wide = frets.some(fret => fret !== null && fret >= 10);
+    return frets.map(fret => fret === null ? 'x' : String(fret)).join(wide ? '-' : '');
 }
 
 /** Note names a shape sounds, low to high, one per string ('' for muted). */
 export function shapeNoteNames(frets, flats = false) {
-    return frets.map((f, s) => f === null ? '' : pcName(TUNING[s] + f, flats));
+    return frets.map((fret, stringIndex) => fret === null ? '' : pcName(TUNING[stringIndex] + fret, flats));
 }
 
 /**
@@ -315,16 +315,16 @@ export function shapeNoteNames(frets, flats = false) {
  */
 export function tabSheet(columns) {
     if (!columns.length) return '';
-    const cells = columns.map(c => {
-        const marks = c.frets.map(f => f === null ? 'x' : String(f));
-        const w = Math.max(c.name.length, ...marks.map(m => m.length)) + 2;
-        return { name: c.name, marks, w };
+    const cells = columns.map(column => {
+        const marks = column.frets.map(fret => fret === null ? 'x' : String(fret));
+        const cellWidth = Math.max(column.name.length, ...marks.map(mark => mark.length)) + 2;
+        return { name: column.name, marks, cellWidth };
     });
-    const nameLine = '  ' + cells.map(c => (' ' + c.name).padEnd(c.w + 1, ' ')).join('');
+    const nameLine = '  ' + cells.map(cell => (' ' + cell.name).padEnd(cell.cellWidth + 1, ' ')).join('');
     const lines = [nameLine.trimEnd()];
-    for (let s = 5; s >= 0; s--) {
-        const label = STRING_NAMES[s];
-        lines.push(label + '|' + cells.map(c => ('-' + c.marks[s]).padEnd(c.w, '-') + '-').join('') + '|');
+    for (let stringIndex = 5; stringIndex >= 0; stringIndex--) {
+        const label = STRING_NAMES[stringIndex];
+        lines.push(label + '|' + cells.map(cell => ('-' + cell.marks[stringIndex]).padEnd(cell.cellWidth, '-') + '-').join('') + '|');
     }
     return lines.join('\n');
 }

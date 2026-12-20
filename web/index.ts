@@ -1,17 +1,17 @@
 /*! Copyright (c) 2016 Tony Kuzub, contributor and maintainer (i@like.audio). Licensed under the Apache License, Version 2.0 (http://www.apache.org/licenses/LICENSE-2.0). Ward-Beck Systems is a trademark (Ward-Beck.com - Ward-Beck.ca). */
 /**
  * SCANALYZERS: the Scanalyzer's song analyzer (APK.audio SCANALYZER.Like.audio, Song Glide) as a rack, live on what
- * the XTM meters. Each row of Song Glide is a module, and the guitar tuner is one more (a rack of ten):
+ * the XTM (Ward-Beck XTM console) meters. Each row of Song Glide is a module, and the guitar tuner is one more (a rack of ten):
  * - CM-1 CHORDS, 3 units: the key and the chord now. History: the 12 pitch classes and each chord change.
- * - CM-2 NOTES, 3 units: the notes that sound. History: max. five voice lines over a keyboard.
- *   EXPORT MIDI: the voice lines of the whole history (max. 5 minutes) as a .mid file (user, 2026-12-16).
+ * - CM-2 NOTES, 3 units: the notes that sound. History: at most five voice lines over a keyboard.
+ *   EXPORT MIDI (Musical Instrument Digital Interface): the voice lines of the whole history (at most 5 minutes) as a .mid file (user, 2026-12-16).
  * - CM-3 RHYTHM, 2 units: the tempo and the beat in the bar. History: the attacks, the beats and the bars.
  * - CM-4 GUITAR, 2 units: the tuner (the nearest note and its cents) and the shape of the chord. History: the cents.
  * - CM-5 SPECTRUM, CM-6 WATERFALL, CM-7 ASSAY: the second rack.
  * SLOW on CM-1 (user, 2026-12-04: "a slower version or less detailed drawing one … with a probability"): the history
- * shows a chord guess each 2 s (the sum of the windows' pitch classes), the likeliest three and their probabilities.
- * Each history goes down from the top (the newest), 0.1 s for each step. The wheel goes back through 5 minutes.
- * Ctrl+wheel (a trackpad pinch) zooms: the time on all modules together, and across NOTES (the keys) and the GUITAR
+ * shows a chord guess each 2 seconds (the sum of the windows' pitch classes), the likeliest three and their probabilities.
+ * Each history goes down from the top (the newest), 0.1 seconds for each step. The wheel goes back through 5 minutes.
+ * Control+wheel (a trackpad pinch) zooms: the time on all modules together, and across NOTES (the keys) and the GUITAR
  * cents about the pointer. A double click goes back to now, without zoom.
  * Why: the user asked for the Scanalyzer's data tools in the XTM (user, 2026-12-05: "all of them in the data
  * scanalizers"). The analysis is in engine.ts and glide.ts. Each module has one file (CM-1.ts … CM-7.ts), and the
@@ -36,15 +36,15 @@ import { drawAssay } from '../CM-7.WBSps.ca/web/CM-7';
 const SLOW_KEY = 'xtm.sz.slow';
 /** True when SLOW is on. Why: CM-1 then shows the chord guesses. */
 let slow = (() => { try { return localStorage.getItem(SLOW_KEY) === '1'; } catch { return false; } })();
-/** The localStorage key of 3D on CM-6: the waterfall flat (the Scanalyzer's Sunset spectrogram) or as ridgelines (its 3D spectrum). */
+/** The localStorage key of 3D (three-dimensional) on CM-6: the waterfall flat (the Scanalyzer's Sunset spectrogram) or as ridgelines (its 3D spectrum). */
 const RIDGE_KEY = 'xtm.sz.3d';
 /** True when 3D is on CM-6. */
 let ridge = (() => { try { return localStorage.getItem(RIDGE_KEY) === '1'; } catch { return false; } })();
 
 /** The id of a module in the rack. */
-type ModId = 'chords' | 'notes' | 'rhythm' | 'guitar' | 'spectrum' | 'waterfall' | 'assay';
+type ModuleId = 'chords' | 'notes' | 'rhythm' | 'guitar' | 'spectrum' | 'waterfall' | 'assay';
 /** The modules of the two racks: id, model number, name, width in units and the widths of its screens. Why: slot builds each module from it. */
-const MODS: { id: ModId; model: string; does: string; units: number; screens: number[] }[] = [
+const MODULES: { id: ModuleId; model: string; does: string; units: number; screens: number[] }[] = [
   { id: 'chords', model: 'CM-1', does: 'CHORDS', units: 3, screens: [8, 8] },
   { id: 'notes', model: 'CM-2', does: 'NOTES', units: 3, screens: [17] },
   { id: 'rhythm', model: 'CM-3', does: 'RHYTHM', units: 2, screens: [9] },
@@ -67,183 +67,183 @@ export class ScanalyzersView {
   private beat = -2;
   private drawn = { tuner: '', shape: '' };
   /** Keeps the container. Why: build fills it. */
-  constructor(private el: HTMLElement) {}
+  constructor(private element: HTMLElement) {}
 
   /** Builds the racks and connects the lazy analysis, the wheel, the fingers, the keys and the double click. Why: app.ts calls it once. */
   build(): this {
     // Lazy: the metered blocks go to the analysis only while the rack is on the screen (else the tap is off and the worker ended).
-    const tap = (l: Float32Array, r: Float32Array, rate: number) => scan.push(l, r, rate);
+    const tap = (left: Float32Array, right: Float32Array, rate: number) => scan.push(left, right, rate);
     const frames = new ShownFrames(() => {
       if (scan.quiet !== this.quiet) { this.quiet = !this.quiet; this.dirty = true; }
       if (!this.dirty) return;
       this.dirty = false;
       this.paint();
     });
-    onShown(this.el, (on) => {
+    onShown(this.element, (on) => {
       if (on) { scan.start(); audio.blockTaps.add(tap); this.dirty = true; }
       else { audio.blockTaps.delete(tap); scan.stop(); }
     });
-    frames.watch(this.el);
+    frames.watch(this.element);
     scan.onChange(() => { this.dirty = true; });
     // CM-10 4D FACE BALL (Visualizers.WBSps.ca, through the shell src/modules/faceball.ts) beside the music modules
     // when their rack has 3 free blanks (user, 2026-12-08). It is a spare (rack-ratio.ts): it uses only the blanks' room.
-    this.el.innerHTML = `<div class="wbs-bay ir-bay sz-bay">${MODS.map((m) => this.slot(m) + (m.id === 'guitar' ? `<div class="ir-slot sz-slot sz-spare" data-rack-spare data-rack-units="3" style="display:none;width:525px;min-width:525px">${faceBallFace()}</div>` : '')).join('')}</div>`;
+    this.element.innerHTML = `<div class="wbs-bay ir-bay sz-bay">${MODULES.map((moduleEntry) => this.slot(moduleEntry) + (moduleEntry.id === 'guitar' ? `<div class="ir-slot sz-slot sz-spare" data-rack-spare data-rack-units="3" style="display:none;width:525px;min-width:525px">${faceBallFace()}</div>` : '')).join('')}</div>`;
     // Each window draws when its tab opens. Why: without input nothing else draws it, and its scale did not show.
-    for (const c of this.el.querySelectorAll('canvas[data-sz-hist]')) onShown(c, (on) => { if (on) this.dirty = true; });
-    const ball = this.el.querySelector<HTMLCanvasElement>('.sz-spare canvas');
+    for (const histogramCanvas of this.element.querySelectorAll('canvas[data-sz-hist]')) onShown(histogramCanvas, (on) => { if (on) this.dirty = true; });
+    const ball = this.element.querySelector<HTMLCanvasElement>('.sz-spare canvas');
     if (ball) new FaceBall(ball);
-    this.el.addEventListener('wheel', (e) => {
-      if (!(e.target as HTMLElement).closest('.sz-hist')) return;
-      e.preventDefault();
-      if (e.ctrlKey) this.zoom(e);
-      else this.back = clamp(this.back + Math.sign(e.deltaY) * Math.max(1, Math.round(20 / zoom.row)), 0, Math.max(0, scan.history.length - 10));
+    this.element.addEventListener('wheel', (wheelEvent) => {
+      if (!(wheelEvent.target as HTMLElement).closest('.sz-hist')) return;
+      wheelEvent.preventDefault();
+      if (wheelEvent.ctrlKey) this.wheelZoom(wheelEvent);
+      else this.back = clamp(this.back + Math.sign(wheelEvent.deltaY) * Math.max(1, Math.round(20 / zoom.row)), 0, Math.max(0, scan.history.length - 10));
       this.dirty = true;
     }, { passive: false });
-    // Fingers (touch audit, 2026-12-12): one finger drags the history back and forth; two fingers pinch to zoom, as Ctrl+wheel does.
+    // Fingers (touch audit, 2026-12-12): one finger drags the history back and forth; two fingers pinch to zoom, as Control+wheel does.
     const fingers = new Map<number, [number, number]>();
-    let drag: { y: number; back: number } | null = null, pinch: { d: number; row: number; lo: number; hi: number; cents: number } | null = null;
-    const gap = () => { const [a, b] = [...fingers.values()]; return Math.hypot(b[0] - a[0], b[1] - a[1]) || 1; };
-    this.el.addEventListener('pointerdown', (e) => {
-      const c = (e.target as HTMLElement).closest<HTMLCanvasElement>('.sz-hist');
-      if (!c || e.pointerType === 'mouse') return;
-      c.setPointerCapture(e.pointerId);
-      fingers.set(e.pointerId, [e.clientX, e.clientY]);
-      if (fingers.size === 2) { drag = null; pinch = { d: gap(), row: zoom.row, lo: zoom.lowestNote, hi: zoom.highestNote, cents: zoom.cents }; }
-      else if (fingers.size === 1) drag = { y: e.clientY, back: this.back };
+    let drag: { startVertical: number; back: number } | null = null, pinch: { fingerGap: number; row: number; lowestNote: number; highestNote: number; cents: number } | null = null;
+    const measureGap = () => { const [firstFinger, secondFinger] = [...fingers.values()]; return Math.hypot(secondFinger[0] - firstFinger[0], secondFinger[1] - firstFinger[1]) || 1; };
+    this.element.addEventListener('pointerdown', (pointerEvent) => {
+      const canvas = (pointerEvent.target as HTMLElement).closest<HTMLCanvasElement>('.sz-hist');
+      if (!canvas || pointerEvent.pointerType === 'mouse') return;
+      canvas.setPointerCapture(pointerEvent.pointerId);
+      fingers.set(pointerEvent.pointerId, [pointerEvent.clientX, pointerEvent.clientY]);
+      if (fingers.size === 2) { drag = null; pinch = { fingerGap: measureGap(), row: zoom.row, lowestNote: zoom.lowestNote, highestNote: zoom.highestNote, cents: zoom.cents }; }
+      else if (fingers.size === 1) drag = { startVertical: pointerEvent.clientY, back: this.back };
     });
-    this.el.addEventListener('pointermove', (e) => {
-      if (!fingers.has(e.pointerId)) return;
-      fingers.set(e.pointerId, [e.clientX, e.clientY]);
-      const c = e.target as HTMLCanvasElement;
+    this.element.addEventListener('pointermove', (pointerEvent) => {
+      if (!fingers.has(pointerEvent.pointerId)) return;
+      fingers.set(pointerEvent.pointerId, [pointerEvent.clientX, pointerEvent.clientY]);
+      const canvas = pointerEvent.target as HTMLCanvasElement;
       if (pinch && fingers.size >= 2) {
-        Object.assign(zoom, { row: pinch.row, lo: pinch.lo, hi: pinch.hi, cents: pinch.cents });
-        const [a, b] = [...fingers.values()], r = c.getBoundingClientRect();
-        this.zoomBy(gap() / pinch.d, c, ((a[0] + b[0]) / 2 - r.left) / (r.width || 1));
+        Object.assign(zoom, { row: pinch.row, lowestNote: pinch.lowestNote, highestNote: pinch.highestNote, cents: pinch.cents } satisfies typeof zoom);
+        const [firstFinger, secondFinger] = [...fingers.values()], bounds = canvas.getBoundingClientRect();
+        this.zoomBy(measureGap() / pinch.fingerGap, canvas, ((firstFinger[0] + secondFinger[0]) / 2 - bounds.left) / (bounds.width || 1));
       } else if (drag) {
-        this.back = clamp(drag.back + Math.round((e.clientY - drag.y) / Math.max(1, zoom.row)), 0, Math.max(0, scan.history.length - 10));
+        this.back = clamp(drag.back + Math.round((pointerEvent.clientY - drag.startVertical) / Math.max(1, zoom.row)), 0, Math.max(0, scan.history.length - 10));
         this.dirty = true;
       }
     });
-    const lift = (e: PointerEvent) => { if (!fingers.delete(e.pointerId)) return; if (fingers.size < 2) pinch = null; if (!fingers.size) drag = null; };
-    this.el.addEventListener('pointerup', lift);
-    this.el.addEventListener('pointercancel', lift);
-    this.el.addEventListener('click', (e) => {
-      if ((e.target as HTMLElement).closest('[data-sz-midi]')) { downloadMidi(scan.history, scan.bpm); return; }
-      const k = (e.target as HTMLElement).closest<HTMLButtonElement>('[data-sz-slow], [data-sz-3d]');
-      if (!k) return;
-      const isSlow = k.hasAttribute('data-sz-slow');
+    const lift = (pointerEvent: PointerEvent) => { if (!fingers.delete(pointerEvent.pointerId)) return; if (fingers.size < 2) pinch = null; if (!fingers.size) drag = null; };
+    this.element.addEventListener('pointerup', lift);
+    this.element.addEventListener('pointercancel', lift);
+    this.element.addEventListener('click', (clickEvent) => {
+      if ((clickEvent.target as HTMLElement).closest('[data-sz-midi]')) { downloadMidi(scan.history, scan.bpm); return; }
+      const keyButton = (clickEvent.target as HTMLElement).closest<HTMLButtonElement>('[data-sz-slow], [data-sz-3d]');
+      if (!keyButton) return;
+      const isSlow = keyButton.hasAttribute('data-sz-slow');
       const on = isSlow ? (slow = !slow) : (ridge = !ridge);
       try { localStorage.setItem(isSlow ? SLOW_KEY : RIDGE_KEY, on ? '1' : '0'); } catch {}
-      k.classList.toggle('active', on);
-      k.setAttribute('aria-pressed', String(on));
+      keyButton.classList.toggle('active', on);
+      keyButton.setAttribute('aria-pressed', String(on));
       this.dirty = true;
     });
-    this.el.addEventListener('dblclick', (e) => { if ((e.target as HTMLElement).closest('.sz-hist')) { this.back = 0; Object.assign(zoom, ZOOM_START); this.dirty = true; } });
+    this.element.addEventListener('dblclick', (mouseEvent) => { if ((mouseEvent.target as HTMLElement).closest('.sz-hist')) { this.back = 0; Object.assign(zoom, ZOOM_START); this.dirty = true; } });
     return this;
   }
 
-  /** Zooms for Ctrl+wheel: in (up) or out. The time on all modules, and the keys or the cents about the pointer. Why: the user looks closely at the history. */
-  private zoom(e: WheelEvent): void {
-    const c = e.target as HTMLCanvasElement;
-    this.zoomBy(Math.exp(-clamp(e.deltaY, -60, 60) * 0.01), c, e.offsetX / (c.clientWidth || 1));
+  /** Zooms for Control+wheel: in (up) or out. The time on all modules, and the keys or the cents about the pointer. Why: the user looks closely at the history. */
+  private wheelZoom(wheelEvent: WheelEvent): void {
+    const canvas = wheelEvent.target as HTMLCanvasElement;
+    this.zoomBy(Math.exp(-clamp(wheelEvent.deltaY, -60, 60) * 0.01), canvas, wheelEvent.offsetX / (canvas.clientWidth || 1));
   }
 
-  /** Zooms in by `f` (> 1) or out, about the position `fx` (0 … 1) across `c`. Why: the wheel and the pinch use it. */
-  private zoomBy(f: number, c: HTMLCanvasElement, fx: number): void {
-    fx = clamp(fx, 0, 1);
-    zoom.row = clamp(zoom.row * f, 0.5, 24);
-    if (c.dataset.szHist === 'notes') {
-      const mid = zoom.lowestNote + fx * (zoom.highestNote - zoom.lowestNote);
-      const span = clamp((zoom.highestNote - zoom.lowestNote) / f, 6, ZOOM_START.highestNote - ZOOM_START.lowestNote);
-      zoom.lowestNote = clamp(mid - fx * span, ZOOM_START.lowestNote, ZOOM_START.highestNote - span);
+  /** Zooms in by `factor` (> 1) or out, about the position `position` (0 … 1) across `canvas`. Why: the wheel and the pinch use it. */
+  private zoomBy(factor: number, canvas: HTMLCanvasElement, position: number): void {
+    position = clamp(position, 0, 1);
+    zoom.row = clamp(zoom.row * factor, 0.5, 24);
+    if (canvas.dataset.szHist === 'notes') {
+      const middle = zoom.lowestNote + position * (zoom.highestNote - zoom.lowestNote);
+      const span = clamp((zoom.highestNote - zoom.lowestNote) / factor, 6, ZOOM_START.highestNote - ZOOM_START.lowestNote);
+      zoom.lowestNote = clamp(middle - position * span, ZOOM_START.lowestNote, ZOOM_START.highestNote - span);
       zoom.highestNote = zoom.lowestNote + span;
-    } else if (c.dataset.szHist === 'guitar') zoom.cents = clamp(zoom.cents / f, 5, 50);
+    } else if (canvas.dataset.szHist === 'guitar') zoom.cents = clamp(zoom.cents / factor, 5, 50);
     this.dirty = true;
   }
 
-  /** Gives the HTML of one module in its rack slot. Why: build puts each module of MODS in the rack. */
-  private slot(m: (typeof MODS)[number]): string {
-    const w = 175 * m.units;
-    const lamps = m.id === 'rhythm' ? `<div class="sz-lamps">${[1, 2, 3, 4].map((n) => `<i data-sz-beat="${n - 1}"><b>${n}</b></i>`).join('')}</div>` : '';
-    const keys = m.id === 'chords' ? `<div class="sz-keys"><button type="button" class="wbs-key${slow ? ' active' : ''}" data-sz-slow aria-pressed="${slow}" title="A chord guess each 2 s, with how likely it is">SLOW</button></div>`
-      : m.id === 'notes' ? `<div class="sz-keys"><button type="button" class="wbs-key" data-sz-midi disabled title="The notes of the history (5 minutes at most) as a MIDI file, a track for each voice">EXPORT MIDI</button></div>`
-      : m.id === 'waterfall' ? `<div class="sz-keys"><button type="button" class="wbs-key${ridge ? ' active' : ''}" data-sz-3d aria-pressed="${ridge}" title="The spectra as ridgelines, the newest at the front">3D</button></div>` : '';
-    const box = m.id === 'guitar' ? '<canvas class="sz-tuner" data-sz-tuner></canvas>' : '';
-    const shape = m.id === 'guitar' ? '<canvas class="sz-shape" data-sz-shape></canvas>' : '';
-    return `<div class="ir-slot sz-slot" data-rack-units="${m.units}" style="width:${w}px;min-width:${w}px">
-      <section class="wbs-mod ir-mod sz-mod" data-sz="${m.id}" style="--rack-units:${m.units}" aria-label="${m.model} ${m.does}">
-        <div class="wbs-mod-top"><span>WBS</span><i class="wbs-screw"></i><span>${m.model}</span></div>
+  /** Gives the HTML (HyperText Markup Language) of one module in its rack slot. Why: build puts each module of MODS in the rack. */
+  private slot(moduleEntry: (typeof MODULES)[number]): string {
+    const slotWidth = 175 * moduleEntry.units;
+    const lamps = moduleEntry.id === 'rhythm' ? `<div class="sz-lamps">${[1, 2, 3, 4].map((beatNumber) => `<i data-sz-beat="${beatNumber - 1}"><b>${beatNumber}</b></i>`).join('')}</div>` : '';
+    const keys = moduleEntry.id === 'chords' ? `<div class="sz-keys"><button type="button" class="wbs-key${slow ? ' active' : ''}" data-sz-slow aria-pressed="${slow}" title="A chord guess each 2 s, with how likely it is">SLOW</button></div>`
+      : moduleEntry.id === 'notes' ? `<div class="sz-keys"><button type="button" class="wbs-key" data-sz-midi disabled title="The notes of the history (5 minutes at most) as a MIDI file, a track for each voice">EXPORT MIDI</button></div>`
+      : moduleEntry.id === 'waterfall' ? `<div class="sz-keys"><button type="button" class="wbs-key${ridge ? ' active' : ''}" data-sz-3d aria-pressed="${ridge}" title="The spectra as ridgelines, the newest at the front">3D</button></div>` : '';
+    const box = moduleEntry.id === 'guitar' ? '<canvas class="sz-tuner" data-sz-tuner></canvas>' : '';
+    const shape = moduleEntry.id === 'guitar' ? '<canvas class="sz-shape" data-sz-shape></canvas>' : '';
+    return `<div class="ir-slot sz-slot" data-rack-units="${moduleEntry.units}" style="width:${slotWidth}px;min-width:${slotWidth}px">
+      <section class="wbs-mod ir-mod sz-mod" data-sz="${moduleEntry.id}" style="--rack-units:${moduleEntry.units}" aria-label="${moduleEntry.model} ${moduleEntry.does}">
+        <div class="wbs-mod-top"><span>WBS</span><i class="wbs-screw"></i><span>${moduleEntry.model}</span></div>
         <div class="wbs-mod-grp sz-face">
-          <div class="sz-screens">${m.screens.map((c, i) => `<div class="sz-screen" data-sz-screen="${m.id}${i}" style="flex:${c}"></div>`).join('')}</div>
+          <div class="sz-screens">${moduleEntry.screens.map((flex, screenIndex) => `<div class="sz-screen" data-sz-screen="${moduleEntry.id}${screenIndex}" style="flex:${flex}"></div>`).join('')}</div>
           ${lamps}${keys}${box}
-          <canvas class="sz-hist" data-sz-hist="${m.id}"></canvas>
+          <canvas class="sz-hist" data-sz-hist="${moduleEntry.id}"></canvas>
           ${shape}
         </div>
-        <div class="wbs-mod-does">${m.does}</div>
+        <div class="wbs-mod-does">${moduleEntry.does}</div>
       </section></div>`;
   }
 
-  /** Writes a text on a red screen, only when it changes. Why: a dot-matrix SVG is costly to build. */
-  private screen(key: string, text: string, cols: number): void {
+  /** Writes a text on a red screen, only when it changes. Why: a dot-matrix SVG (Scalable Vector Graphics) is costly to build. */
+  private screen(key: string, text: string, columns: number): void {
     if (this.screens.get(key) === text) return;
     this.screens.set(key, text);
-    const el = this.el.querySelector(`[data-sz-screen="${key}"]`);
-    if (el) el.innerHTML = dotMatrix(text, cols);
+    const screenElement = this.element.querySelector(`[data-sz-screen="${key}"]`);
+    if (screenElement) screenElement.innerHTML = dotMatrix(text, columns);
   }
 
   /** Draws the screens, the beat lamps, each history, the tuner and the chord box. Why: the frame loop calls it after each change. */
   private paint(): void {
-    const h = scan.history;
-    this.back = Math.min(this.back, Math.max(0, h.length - 10)); // The purge can remove history during a scroll-back.
+    const history = scan.history;
+    this.back = Math.min(this.back, Math.max(0, history.length - 10)); // The purge can remove history during a scroll-back.
     const live = this.back === 0;
-    const end = h.length - this.back;
-    const now = h[end - 1];
+    const end = history.length - this.back;
+    const now = history[end - 1];
     const ago = live ? '' : `-${((this.back * 0.1) | 0)}S`;
     // The screens: now, or the moment at the top of the history after a scroll back.
     this.screen('chords0', ago || ascii(scan.key?.name ?? '--'), 8);
-    // SLOW: the guess of the 2 s up to the top of the history, and its probability.
-    const guess = slow ? chordOdds(sumChroma(h, Math.max(0, end - BLOCK), end))[0] : undefined;
+    // SLOW: the guess of the 2 seconds up to the top of the history, and its probability.
+    const guess = slow ? chordOdds(sumChroma(history, Math.max(0, end - BLOCK), end))[0] : undefined;
     this.screen('chords1', slow ? (guess ? `${ascii(guess.name)} ${Math.round(guess.probability * 100)}%` : '--') : ascii(now?.chord ?? '--'), slow ? 10 : 8);
     // Each voice in its own place, three characters each (user, 2026-12-05: "always be 3 chars so they dont bounce
     // around"). D3 and C#3 have the same width. A quiet voice is blank.
     const voices = now ? [...now.voices] : [];
-    const notes = Array.from({ length: VOICES }, (_, k) => { const v = voices[k]; return (v === undefined || isNaN(v) ? '' : ascii(noteName(v))).padEnd(3).slice(0, 3); });
-    this.screen('notes0', notes.some((n) => n.trim()) ? notes.join(' ') : '--', VOICES * 4 - 1);
-    const midi = this.el.querySelector<HTMLButtonElement>('[data-sz-midi]');
-    if (midi) midi.disabled = !hasNotes(h);
+    const notes = Array.from({ length: VOICES }, (_, voiceIndex) => { const note = voices[voiceIndex]; return (note === undefined || isNaN(note) ? '' : ascii(noteName(note))).padEnd(3).slice(0, 3); });
+    this.screen('notes0', notes.some((shown) => shown.trim()) ? notes.join(' ') : '--', VOICES * 4 - 1);
+    const midi = this.element.querySelector<HTMLButtonElement>('[data-sz-midi]');
+    if (midi) midi.disabled = !hasNotes(history);
     this.screen('rhythm0', scan.bpm > 0 ? `${scan.bpm.toFixed(1)} BPM` : '--- BPM', 9);
-    const t = tuning(now?.pitchHertz ?? -1);
-    this.screen('guitar0', t ? `${ascii(t.note)} ${t.cents >= 0 ? '+' : ''}${t.cents}C` : '--', 9);
-    const pk = now && now.peakHertz > 0 ? now : null;
+    const reading = tuning(now?.pitchHertz ?? -1);
+    this.screen('guitar0', reading ? `${ascii(reading.note)} ${reading.cents >= 0 ? '+' : ''}${reading.cents}C` : '--', 9);
+    const peakWindow = now && now.peakHertz > 0 ? now : null;
     const none = live && this.quiet;
-    this.screen('spectrum0', none ? 'NO INPUT' : pk ? `${ascii(noteName(Math.round(69 + 12 * Math.log2(pk.peakHertz / 440))))} ${hertzText(pk.peakHertz)}` : '--', 9);
-    this.screen('waterfall0', none ? 'NO INPUT' : pk ? `${Math.round(pk.peakDecibels)} DBFS` : '-- DBFS', 9);
+    this.screen('spectrum0', none ? 'NO INPUT' : peakWindow ? `${ascii(noteName(Math.round(69 + 12 * Math.log2(peakWindow.peakHertz / 440))))} ${hertzText(peakWindow.peakHertz)}` : '--', 9);
+    this.screen('waterfall0', none ? 'NO INPUT' : peakWindow ? `${Math.round(peakWindow.peakDecibels)} DBFS` : '-- DBFS', 9);
     this.screen('assay0', none ? 'NO INPUT' : now && now.crest > 0 ? `CF ${now.crest.toFixed(1)}DB` : 'CF --', 9);
     const beat = live ? scan.beatInBar : -1;
     if (beat !== this.beat) {
       this.beat = beat;
-      this.el.querySelectorAll<HTMLElement>('[data-sz-beat]').forEach((b) => b.classList.toggle('sz-on', Number(b.dataset.szBeat) === beat));
+      this.element.querySelectorAll<HTMLElement>('[data-sz-beat]').forEach((lamp) => lamp.classList.toggle('sz-on', Number(lamp.dataset.szBeat) === beat));
     }
-    const rows = h.slice(Math.max(0, end - Math.ceil(800 / zoom.row)), end).reverse(); // The newest first.
-    for (const c of this.el.querySelectorAll<HTMLCanvasElement>('canvas[data-sz-hist]')) {
-      const g = sized(c);
-      if (!g) continue;
-      const id = c.dataset.szHist as ModId;
-      if (id === 'chords') { if (slow) drawGuesses(g, h, end); else drawChords(g, rows); }
-      else if (id === 'notes') drawNotes(g, rows);
-      else if (id === 'rhythm') drawRhythm(g, rows);
-      else if (id === 'spectrum') drawSpectrum(g, none ? [] : rows); // The spectrum is now: without input it is only the scale.
-      else if (id === 'waterfall') { if (ridge) drawRidges(g, rows); else drawWaterfall(g, rows); }
-      else if (id === 'assay') drawAssay(g, rows);
-      else drawCents(g, rows);
+    const rows = history.slice(Math.max(0, end - Math.ceil(800 / zoom.row)), end).reverse(); // The newest first.
+    for (const canvas of this.element.querySelectorAll<HTMLCanvasElement>('canvas[data-sz-hist]')) {
+      const surface = sized(canvas);
+      if (!surface) continue;
+      const id = canvas.dataset.szHist as ModuleId;
+      if (id === 'chords') { if (slow) drawGuesses(surface, history, end); else drawChords(surface, rows); }
+      else if (id === 'notes') drawNotes(surface, rows);
+      else if (id === 'rhythm') drawRhythm(surface, rows);
+      else if (id === 'spectrum') drawSpectrum(surface, none ? [] : rows); // The spectrum is now: without input it is only the scale.
+      else if (id === 'waterfall') { if (ridge) drawRidges(surface, rows); else drawWaterfall(surface, rows); }
+      else if (id === 'assay') drawAssay(surface, rows);
+      else drawCents(surface, rows);
     }
     // Draw the tuner and the chord box again only when their content, their size or the theme changed.
     const look = `${document.documentElement.className}|${document.body.className}`;
-    const tuner = this.el.querySelector<HTMLCanvasElement>('canvas[data-sz-tuner]');
-    const tk = tuner && `${look}|${tuner.clientWidth}x${tuner.clientHeight}|${t ? `${t.note}${t.cents}/${t.string}` : ''}`;
-    if (tuner && tk !== this.drawn.tuner) { this.drawn.tuner = tk!; const tg = sized(tuner); if (tg) drawTuner(tg, t); }
-    const shape = this.el.querySelector<HTMLCanvasElement>('canvas[data-sz-shape]');
-    const sk = shape && `${look}|${shape.clientWidth}x${shape.clientHeight}|${now?.chord ?? ''}`;
-    if (shape && sk !== this.drawn.shape) { this.drawn.shape = sk!; const sg = sized(shape); if (sg) drawShape(sg, now?.chord ?? null); }
+    const tuner = this.element.querySelector<HTMLCanvasElement>('canvas[data-sz-tuner]');
+    const tunerKey = tuner && `${look}|${tuner.clientWidth}x${tuner.clientHeight}|${reading ? `${reading.note}${reading.cents}/${reading.string}` : ''}`;
+    if (tuner && tunerKey !== this.drawn.tuner) { this.drawn.tuner = tunerKey!; const tunerSurface = sized(tuner); if (tunerSurface) drawTuner(tunerSurface, reading); }
+    const shape = this.element.querySelector<HTMLCanvasElement>('canvas[data-sz-shape]');
+    const shapeKey = shape && `${look}|${shape.clientWidth}x${shape.clientHeight}|${now?.chord ?? ''}`;
+    if (shape && shapeKey !== this.drawn.shape) { this.drawn.shape = shapeKey!; const shapeSurface = sized(shape); if (shapeSurface) drawShape(shapeSurface, now?.chord ?? null); }
   }
 }
