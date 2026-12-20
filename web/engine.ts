@@ -11,7 +11,7 @@
  * Why: the analysis runs in the worker (worker.ts). This file has no DOM (Document Object Model). Used by: worker.ts; its types by scan.ts,
  * kit.ts and CM-*.
  */
-import { Fft, MIDI_LO, MIDI_HI, NB, VOICES, detectChord, chordLabel, pickPitches, voiceSlots, detectKey, detectTempo, autoCorrelate, type Key } from './glide';
+import { Fft, MIDI_LOWEST, MIDI_HIGHEST, NOTE_BIN_COUNT, VOICES, detectChord, chordLabel, pickPitches, voiceSlots, detectKey, detectTempo, autoCorrelate, type Key } from './glide';
 
 /** The time between two windows, in seconds. Why: Song Glide's window step. */
 export const HOP_SECONDS = 0.1;
@@ -185,7 +185,7 @@ export class ScanEngine {
       this.binMidi.fill(-1);
       for (let bin = 1; bin < half; bin++) {
         const note = Math.round(69 + 12 * Math.log2((bin * sampleRate) / WINDOW_LENGTH / 440));
-        if (note >= MIDI_LO && note <= MIDI_HI) this.binMidi[bin] = note - MIDI_LO;
+        if (note >= MIDI_LOWEST && note <= MIDI_HIGHEST) this.binMidi[bin] = note - MIDI_LOWEST;
       }
       for (let band = 0; band < BANDS; band++) {
         const lowFrequency = LOWEST_FREQUENCY * Math.pow(HIGHEST_FREQUENCY / LOWEST_FREQUENCY, band / BANDS), highFrequency = LOWEST_FREQUENCY * Math.pow(HIGHEST_FREQUENCY / LOWEST_FREQUENCY, (band + 1) / BANDS);
@@ -225,7 +225,7 @@ export class ScanEngine {
       if (topBin > 0) { peakHertz = (topBin * sampleRate) / WINDOW_LENGTH; peakDecibels = 20 * Math.log10(top * fullScaleFactor + 1e-12); }
       centroid = magnitudeSum > 0 ? weightedFrequencySum / magnitudeSum : 0;
       flatness = binCount && powerSum > 0 ? Math.exp(logPowerSum / binCount) / (powerSum / binCount) : 0;
-      const noteEnergy = new Float32Array(NB);
+      const noteEnergy = new Float32Array(NOTE_BIN_COUNT);
       for (let bin = 1; bin < half; bin++) {
         const noteIndex = this.binMidi[bin]!;
         if (noteIndex < 0) continue;
@@ -243,8 +243,8 @@ export class ScanEngine {
         else { this.gap[voice] = 99; this.previousVoices[voice] = NaN; }
       }
       const chroma = new Float64Array(12);
-      for (let noteIndex = 0; noteIndex < NB; noteIndex++) {
-        const note = MIDI_LO + noteIndex;
+      for (let noteIndex = 0; noteIndex < NOTE_BIN_COUNT; noteIndex++) {
+        const note = MIDI_LOWEST + noteIndex;
         if (note >= 40 && note <= 88) chroma[note % 12] = chroma[note % 12]! + noteEnergy[noteIndex]!;
       }
       const detectedChord = detectChord(chroma);
@@ -286,7 +286,7 @@ export class ScanEngine {
   private fitTempo(time: number): void {
     const fluxFrameRate = this.rate / FLUX_HOP;
     const tempo = this.onsets.length >= 6 ? detectTempo(this.flux, fluxFrameRate) : null;
-    if (!tempo || tempo.conf < 0.05) { if (!this.onsets.length || time - this.onsets[this.onsets.length - 1]!.time > 4) this.bpm = 0; return; }
+    if (!tempo || tempo.confidence < 0.05) { if (!this.onsets.length || time - this.onsets[this.onsets.length - 1]!.time > 4) this.bpm = 0; return; }
     // Steady: follow a new tempo slowly, unless it is far off.
     this.bpm = this.bpm && Math.abs(tempo.bpm - this.bpm) < 4 ? this.bpm * 0.8 + tempo.bpm * 0.2 : tempo.bpm;
     const beatPeriod = 60 / this.bpm;

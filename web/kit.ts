@@ -7,7 +7,7 @@
  */
 import { renderDotMatrix } from '../../src/views/xtm/lib/dot-matrix';
 import { LOWEST_FREQUENCY, HIGHEST_FREQUENCY } from './engine';
-import { MIDI_LO, MIDI_HI } from './glide';
+import { MIDI_LOWEST, MIDI_HIGHEST } from './glide';
 
 /** The colours of a lit and an unlit dot of the red screen. */
 const DM_ON = '#ff3b2f', DM_OFF = 'rgba(255, 59, 47, 0.08)';
@@ -20,7 +20,7 @@ export const dotMatrix = (text: string, cols = text.length): string => {
 export const ascii = (s: string) => s.replace(/♯/g, '#').replace(/♭/g, 'b').toUpperCase();
 
 /** The start zoom: px for each window (0.1 s), the NOTES keys that show, the GUITAR cents on each side. Why: a double click goes back to it. */
-export const Z0 = { row: 2, lo: MIDI_LO - 0.5, hi: MIDI_HI + 0.5, cents: 50 };
+export const Z0 = { row: 2, lo: MIDI_LOWEST - 0.5, hi: MIDI_HIGHEST + 0.5, cents: 50 };
 /** The current zoom. Why: the wheel and the pinch change it, and each module draws with it. */
 export const Z = { ...Z0 };
 /** Keeps v in a … b. */

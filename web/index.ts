@@ -203,7 +203,7 @@ export class ScanalyzersView {
     this.screen('chords0', ago || ascii(scan.key?.name ?? '--'), 8);
     // SLOW: the guess of the 2 s up to the top of the history, and its probability.
     const guess = slow ? chordOdds(sumChroma(h, Math.max(0, end - BLOCK), end))[0] : undefined;
-    this.screen('chords1', slow ? (guess ? `${ascii(guess.name)} ${Math.round(guess.p * 100)}%` : '--') : ascii(now?.chord ?? '--'), slow ? 10 : 8);
+    this.screen('chords1', slow ? (guess ? `${ascii(guess.name)} ${Math.round(guess.probability * 100)}%` : '--') : ascii(now?.chord ?? '--'), slow ? 10 : 8);
     // Each voice in its own place, three characters each (user, 2026-12-05: "always be 3 chars so they dont bounce
     // around"). D3 and C#3 have the same width. A quiet voice is blank.
     const voices = now ? [...now.voices] : [];
