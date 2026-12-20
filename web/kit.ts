@@ -6,7 +6,7 @@
  * Why: CM-1 … CM-7 draw the same way. Used by: index.ts and each CM-n.ts.
  */
 import { renderDotMatrix } from '../../src/views/xtm/lib/dot-matrix';
-import { F_LO, F_HI } from './engine';
+import { LOWEST_FREQUENCY, HIGHEST_FREQUENCY } from './engine';
 import { MIDI_LO, MIDI_HI } from './glide';
 
 /** The colours of a lit and an unlit dot of the red screen. */
@@ -48,18 +48,18 @@ export function sized(c: HTMLCanvasElement): G | null {
 export const LABEL = '600 9px ui-monospace, monospace';
 
 // CM-5 SPECTRUM, CM-6 WATERFALL, CM-7 ASSAY: the Scanalyzer's Examiner layers (spectrum, waterfall freq, 3D
-// spectrum) and its song assay, live. The frequency is across on a log scale, F_LO … F_HI, as the Scanalyzer draws it.
+// spectrum) and its song assay, live. The frequency is across on a log scale, `LOWEST_FREQUENCY` … `HIGHEST_FREQUENCY`, as the Scanalyzer draws it.
 
 /** The log span of the frequency axis. */
-const LOG_SPAN = Math.log(F_HI / F_LO);
+const LOG_SPAN = Math.log(HIGHEST_FREQUENCY / LOWEST_FREQUENCY);
 /** Gives the x position (0 … 1) of a frequency in Hz. Why: the frequency axis is logarithmic. */
-export const fx = (hz: number) => Math.log(hz / F_LO) / LOG_SPAN;
+export const fx = (hz: number) => Math.log(hz / LOWEST_FREQUENCY) / LOG_SPAN;
 
 /** Draws a line and the name at the A of each octave (A1 55 Hz … A9), the Scanalyzer's axis marks. Why: the spectrum and the waterfall need a frequency scale. */
 export function octaveMarks(g: G, top: number, bottom: number, labels = true): void {
   const { ctx, w } = g;
   ctx.font = LABEL; ctx.textAlign = 'center';
-  for (let o = 1, hz = 55; hz <= F_HI; o++, hz *= 2) {
+  for (let o = 1, hz = 55; hz <= HIGHEST_FREQUENCY; o++, hz *= 2) {
     const x = fx(hz) * w;
     ctx.fillStyle = g.dim; ctx.fillRect(Math.round(x), top, 1, bottom - top);
     if (labels) { ctx.fillStyle = g.ink; ctx.fillText(`A${o}`, x, bottom + 9); }

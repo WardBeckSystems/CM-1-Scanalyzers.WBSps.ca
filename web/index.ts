@@ -212,12 +212,12 @@ export class ScanalyzersView {
     const midi = this.el.querySelector<HTMLButtonElement>('[data-sz-midi]');
     if (midi) midi.disabled = !hasNotes(h);
     this.screen('rhythm0', scan.bpm > 0 ? `${scan.bpm.toFixed(1)} BPM` : '--- BPM', 9);
-    const t = tuning(now?.hz ?? -1);
+    const t = tuning(now?.pitchHertz ?? -1);
     this.screen('guitar0', t ? `${ascii(t.note)} ${t.cents >= 0 ? '+' : ''}${t.cents}C` : '--', 9);
-    const pk = now && now.peakHz > 0 ? now : null;
+    const pk = now && now.peakHertz > 0 ? now : null;
     const none = live && this.quiet;
-    this.screen('spectrum0', none ? 'NO INPUT' : pk ? `${ascii(noteName(Math.round(69 + 12 * Math.log2(pk.peakHz / 440))))} ${hzText(pk.peakHz)}` : '--', 9);
-    this.screen('waterfall0', none ? 'NO INPUT' : pk ? `${Math.round(pk.peakDb)} DBFS` : '-- DBFS', 9);
+    this.screen('spectrum0', none ? 'NO INPUT' : pk ? `${ascii(noteName(Math.round(69 + 12 * Math.log2(pk.peakHertz / 440))))} ${hzText(pk.peakHertz)}` : '--', 9);
+    this.screen('waterfall0', none ? 'NO INPUT' : pk ? `${Math.round(pk.peakDecibels)} DBFS` : '-- DBFS', 9);
     this.screen('assay0', none ? 'NO INPUT' : now && now.crest > 0 ? `CF ${now.crest.toFixed(1)}DB` : 'CF --', 9);
     const beat = live ? scan.beatInBar : -1;
     if (beat !== this.beat) {

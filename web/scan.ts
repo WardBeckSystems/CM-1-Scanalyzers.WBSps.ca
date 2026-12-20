@@ -11,7 +11,7 @@
  * Used by: index.ts.
  */
 import type { Key } from './glide';
-import type { Win } from './engine';
+import type { AnalysisWindow } from './engine';
 
 /** The max. number of windows: five minutes, as in engine.ts. */
 const KEEP = 3000;
@@ -20,7 +20,7 @@ const MAX_AGE_MS = 5 * 60 * 1000;
 
 /** The history, the key, the tempo and the beat that the worker sends, and the start and stop of the worker. Why: one object, `scan`. */
 class Scan {
-  readonly history: Win[] = [];
+  readonly history: AnalysisWindow[] = [];
   key: Key | null = null;
   bpm = 0;
   beatInBar = -1;
@@ -48,7 +48,7 @@ class Scan {
   start(): void {
     if (this.worker) return;
     this.worker = new Worker(new URL('./worker.ts', import.meta.url), { type: 'module' });
-    this.worker.onmessage = (m: MessageEvent<{ win: Win; key: Key | null; bpm: number; beatInBar: number }>) => {
+    this.worker.onmessage = (m: MessageEvent<{ win: AnalysisWindow; key: Key | null; bpm: number; beatInBar: number }>) => {
       const d = m.data;
       this.history.push(d.win);
       this.at.push(performance.now());

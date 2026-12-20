@@ -1,58 +1,58 @@
 /*! Copyright (c) 2016 Tony Kuzub, contributor and maintainer (i@like.audio). Licensed under the Apache License, Version 2.0 (http://www.apache.org/licenses/LICENSE-2.0). Ward-Beck Systems is a trademark (Ward-Beck.com - Ward-Beck.ca). */
 /**
- * The live engine of SCANALYZERS: the Scanalyzer's Song Glide and song assay (glide.ts) on what the XTM meters.
+ * The live engine of SCANALYZERS: the Scanalyzer's Song Glide and song assay (glide.ts) on what the XTM (Ward-Beck XTM console) meters.
  *
- * Each 0.1 s (a Song Glide window), it takes the last 8192 samples (approx. 5 Hz bins, enough to tell E2 from F2).
- * It keeps a window in the history: the notes that sound (max. five lines), the chord, the beat, and one pitch for
+ * Each 0.1 seconds (a Song Glide window), it takes the last 8192 samples (about 5 hertz bins, enough to tell E2 from F2).
+ * It keeps a window in the history: the notes that sound (at most five lines), the chord, the beat, and one pitch for
  * the tuner. Between the windows, each 1024 samples, the spectral flux finds the attacks. The tempo and the beat grid
- * come from the attacks. The key comes from the chroma of the last approx. 20 s.
+ * come from the attacks. The key comes from the chroma of about the last 20 seconds.
  * The samples come from XtmAudioEngine.blockTaps: each source that the meters show (the sound card, a browser tab,
- * an MXL flow from the TAP) goes through it.
- * Why: the analysis runs in the worker (worker.ts). This file has no DOM. Used by: worker.ts; its types by scan.ts,
+ * an MXL (Media eXchange Layer) flow from the TAP) goes through it.
+ * Why: the analysis runs in the worker (worker.ts). This file has no DOM (Document Object Model). Used by: worker.ts; its types by scan.ts,
  * kit.ts and CM-*.
  */
 import { Fft, MIDI_LO, MIDI_HI, NB, VOICES, detectChord, chordLabel, pickPitches, voiceSlots, detectKey, detectTempo, autoCorrelate, type Key } from './glide';
 
-/** The time between two windows, in s. Why: Song Glide's window step. */
-export const HOP_S = 0.1;
-/** The max. number of windows in the history (five minutes). */
+/** The time between two windows, in seconds. Why: Song Glide's window step. */
+export const HOP_SECONDS = 0.1;
+/** The most windows in the history (five minutes). */
 const KEEP = 3000;
-/** The length of the window FFT, in samples. Why: approx. 5 Hz bins tell E2 from F2. */
-const N = 8192;
+/** The length of the window FFT (Fast Fourier Transform), in samples. Why: about 5 hertz bins tell E2 from F2. */
+const WINDOW_LENGTH = 8192;
 /** The length and the step of the flux FFT, in samples. Why: the attacks need a fine time step. */
-const FLUX_N = 2048, FLUX_HOP = 1024;
-/** The RMS below which a window is silence (approx. −50 dBFS). */
+const FLUX_LENGTH = 2048, FLUX_HOP = 1024;
+/** The RMS (Root Mean Square) below which a window is silence (about −50 dBFS (decibels relative to full scale)). */
 const SILENT_RMS = 0.003;
 /**
- * The spectrum of CM-5 SPECTRUM and CM-6 WATERFALL: BANDS log bands, F_LO … F_HI Hz, one byte each (0 = DB_FLOOR
- * dBFS or less, 255 = 0 dBFS). Each band is its loudest bin (the Scanalyzer's spectrum).
+ * The spectrum of CM-5 SPECTRUM and CM-6 WATERFALL: BANDS logarithmic bands, `LOWEST_FREQUENCY` … `HIGHEST_FREQUENCY` hertz, one
+ * byte each (0 = `DECIBEL_FLOOR` dBFS or less, 255 = 0 dBFS). Each band is its loudest bin (the Scanalyzer's spectrum).
  */
-export const BANDS = 120, F_LO = 30, F_HI = 16000, DB_FLOOR = -96;
-/** Gives the centre of a band, in Hz. Why: CM-5 names the frequency of a band. */
-export const bandHz = (b: number) => F_LO * Math.pow(F_HI / F_LO, (b + 0.5) / BANDS);
+export const BANDS = 120, LOWEST_FREQUENCY = 30, HIGHEST_FREQUENCY = 16000, DECIBEL_FLOOR = -96;
+/** Gives the centre of a band, in hertz. Why: CM-5 names the frequency of a band. */
+export const bandHertz = (band: number) => LOWEST_FREQUENCY * Math.pow(HIGHEST_FREQUENCY / LOWEST_FREQUENCY, (band + 0.5) / BANDS);
 
-/** One window (0.1 s) of the analysis. Why: the history is a list of windows, and each module draws from it. */
-export interface Win {
-  /** The engine's clock, in s. */
-  t: number;
-  /** Five voice lines, MIDI (NaN: no sound), from low to high. */
+/** One window (0.1 seconds) of the analysis. Why: the history is a list of windows, and each module draws from it. */
+export interface AnalysisWindow {
+  /** The engine's clock, in seconds. */
+  time: number;
+  /** Five voice lines, MIDI (Musical Instrument Digital Interface) note numbers (NaN: no sound), from low to high. */
   voices: Float32Array;
   chord: string | null;
   /** The strongest attack in the window, 0 … 1. */
   onset: number;
   /** 0 no beat, 1 a beat, 2 the downbeat of a bar. */
   beat: 0 | 1 | 2;
-  /** One pitch for the tuner, in Hz (−1: none). */
-  hz: number;
+  /** One pitch for the tuner, in hertz (−1: none). */
+  pitchHertz: number;
   rms: number;
   /** The pitch classes of the window, C = 0, with a sum of 1 (all 0: silence). */
   chroma: Float32Array;
-  /** The spectrum: BANDS log bands (bytes, DB_FLOOR … 0 dBFS); all 0: silence. */
-  spec: Uint8Array;
-  /** The centre of the loudest band in Hz (−1: silence), and its level in dBFS. */
-  peakHz: number;
-  peakDb: number;
-  /** The song assay (SCANALYZER songAssay): the spectral centroid in Hz; the flatness 0 (tonal) … 1 (noise); the crest factor in dB. */
+  /** The spectrum: BANDS logarithmic bands (bytes, `DECIBEL_FLOOR` … 0 dBFS); all 0: silence. */
+  spectrum: Uint8Array;
+  /** The centre of the loudest band in hertz (−1: silence), and its level in dBFS. */
+  peakHertz: number;
+  peakDecibels: number;
+  /** The song assay (the Scanalyzer's `songAssay`): the spectral centroid in hertz; the flatness 0 (tonal) … 1 (noise); the crest factor in decibels. */
   centroid: number;
   flatness: number;
   crest: number;
@@ -60,10 +60,10 @@ export interface Win {
 
 /** The live engine: the ring of samples, the FFTs and the history of windows. Why: the worker makes one. */
 export class ScanEngine {
-  readonly history: Win[] = [];
+  readonly history: AnalysisWindow[] = [];
   key: Key | null = null;
   bpm = 0;
-  /** The chord now (it stays until another chord lasts 0.3 s). */
+  /** The chord now (it stays until another chord lasts 0.3 seconds). */
   chord: string | null = null;
   /** The beat in the bar, 0 … 3, while there is a tempo (else −1). */
   beatInBar = -1;
@@ -71,244 +71,244 @@ export class ScanEngine {
 
   private rate = 48000;
   private ring = new Float32Array(16384);
-  private wpos = 0;
+  private writePosition = 0;
   private total = 0;
-  private sinceWin = 0;
+  private sinceWindow = 0;
   private sinceFlux = 0;
-  private fft = new Fft(N);
-  private re = new Float64Array(N);
-  private im = new Float64Array(N);
-  private han = new Float64Array(N);
-  private fluxFft = new Fft(FLUX_N);
-  private fre = new Float64Array(FLUX_N);
-  private fim = new Float64Array(FLUX_N);
-  private fhan = new Float64Array(FLUX_N);
-  private prevMag = new Float64Array(FLUX_N >> 1);
-  private binMidi = new Int16Array(N >> 1);
-  /** The first and the last bin of each band (min. one bin). */
-  private bandLo = new Int32Array(BANDS);
-  private bandHi = new Int32Array(BANDS);
+  private fft = new Fft(WINDOW_LENGTH);
+  private real = new Float64Array(WINDOW_LENGTH);
+  private imaginary = new Float64Array(WINDOW_LENGTH);
+  private hannWindow = new Float64Array(WINDOW_LENGTH);
+  private fluxFft = new Fft(FLUX_LENGTH);
+  private fluxReal = new Float64Array(FLUX_LENGTH);
+  private fluxImaginary = new Float64Array(FLUX_LENGTH);
+  private fluxHannWindow = new Float64Array(FLUX_LENGTH);
+  private previousMagnitude = new Float64Array(FLUX_LENGTH >> 1);
+  private binMidi = new Int16Array(WINDOW_LENGTH >> 1);
+  /** The first and the last bin of each band (at least one bin). */
+  private bandFirstBin = new Int32Array(BANDS);
+  private bandLastBin = new Int32Array(BANDS);
   private binRate = 0;
-  private prevVoices = new Array<number>(VOICES).fill(NaN);
+  private previousVoices = new Array<number>(VOICES).fill(NaN);
   private gap = new Array<number>(VOICES).fill(0);
   private chroma = new Float64Array(12);
   private labels: (string | null)[] = [];
-  /** The flux at approx. 47 Hz for the last 10 s, and the attacks in it (in s). */
+  /** The flux at about 47 hertz for the last 10 seconds, and the attacks in it (in seconds). */
   private flux: number[] = [];
-  private onsets: { t: number; s: number }[] = [];
+  private onsets: { time: number; strength: number }[] = [];
   private pendingOnset = 0;
-  private beatT0 = 0; // A beat on the grid, in s.
+  private gridBeatTime = 0; // A beat on the grid, in seconds.
   private downOffset = 0; // The beat of the grid that is a downbeat.
   private lastTempoAt = 0;
 
   /** Makes the two Hann windows. Why: the FFTs use them. */
   constructor() {
-    for (let i = 0; i < N; i++) this.han[i] = 0.5 - 0.5 * Math.cos((2 * Math.PI * i) / N);
-    for (let i = 0; i < FLUX_N; i++) this.fhan[i] = 0.5 - 0.5 * Math.cos((2 * Math.PI * i) / FLUX_N);
+    for (let sampleIndex = 0; sampleIndex < WINDOW_LENGTH; sampleIndex++) this.hannWindow[sampleIndex] = 0.5 - 0.5 * Math.cos((2 * Math.PI * sampleIndex) / WINDOW_LENGTH);
+    for (let sampleIndex = 0; sampleIndex < FLUX_LENGTH; sampleIndex++) this.fluxHannWindow[sampleIndex] = 0.5 - 0.5 * Math.cos((2 * Math.PI * sampleIndex) / FLUX_LENGTH);
   }
 
-  /** Calls fn after each window. Why: the worker sends each window to the page. */
-  onChange(fn: () => void): void { this.changed.add(fn); }
+  /** Calls `listener` after each window. Why: the worker sends each window to the page. */
+  onChange(listener: () => void): void { this.changed.add(listener); }
 
   /** The engine's clock now: the seconds of audio heard. */
   get now(): number { return this.total / this.rate; }
 
   /** Adds a block of the metered input (XtmAudioEngine.blockTaps), and runs the flux steps and the windows that are due. Why: the worker calls it for each block. */
-  push(l: Float32Array, r: Float32Array, rate: number): void {
+  push(left: Float32Array, right: Float32Array, rate: number): void {
     if (rate !== this.rate) { this.rate = rate; this.binRate = 0; }
-    const ring = this.ring, n = ring.length;
-    for (let i = 0; i < l.length; i++) {
-      ring[this.wpos] = r && r.length === l.length ? (l[i]! + r[i]!) * 0.5 : l[i]!;
-      this.wpos = (this.wpos + 1) % n;
+    const ring = this.ring, ringLength = ring.length;
+    for (let sampleIndex = 0; sampleIndex < left.length; sampleIndex++) {
+      ring[this.writePosition] = right && right.length === left.length ? (left[sampleIndex]! + right[sampleIndex]!) * 0.5 : left[sampleIndex]!;
+      this.writePosition = (this.writePosition + 1) % ringLength;
     }
-    this.total += l.length;
-    this.sinceFlux += l.length;
-    this.sinceWin += l.length;
+    this.total += left.length;
+    this.sinceFlux += left.length;
+    this.sinceWindow += left.length;
     while (this.sinceFlux >= FLUX_HOP) { this.sinceFlux -= FLUX_HOP; this.fluxStep(); }
-    const hop = Math.round(this.rate * HOP_S);
-    if (this.sinceWin >= hop) {
-      this.sinceWin %= hop;
-      if (this.total >= N) this.window();
+    const hop = Math.round(this.rate * HOP_SECONDS);
+    if (this.sinceWindow >= hop) {
+      this.sinceWindow %= hop;
+      if (this.total >= WINDOW_LENGTH) this.window();
     }
   }
 
-  /** Copies the last `len` samples into out, the oldest first. */
-  private last(len: number, out: Float32Array): Float32Array {
-    const n = this.ring.length;
-    let p = (this.wpos - len + n) % n;
-    for (let i = 0; i < len; i++) { out[i] = this.ring[p]!; p = (p + 1) % n; }
+  /** Copies the last `sampleCount` samples into `out`, the oldest first. */
+  private last(sampleCount: number, out: Float32Array): Float32Array {
+    const ringLength = this.ring.length;
+    let readPosition = (this.writePosition - sampleCount + ringLength) % ringLength;
+    for (let sampleIndex = 0; sampleIndex < sampleCount; sampleIndex++) { out[sampleIndex] = this.ring[readPosition]!; readPosition = (readPosition + 1) % ringLength; }
     return out;
   }
 
-  private fluxBuf = new Float32Array(FLUX_N);
-  /** Calculates the spectral flux of the last FLUX_N samples and finds an attack. Why: the tempo and the beat come from the attacks. */
+  private fluxSamples = new Float32Array(FLUX_LENGTH);
+  /** Calculates the spectral flux of the last `FLUX_LENGTH` samples and finds an attack. Why: the tempo and the beat come from the attacks. */
   private fluxStep(): void {
-    const b = this.last(FLUX_N, this.fluxBuf);
-    for (let i = 0; i < FLUX_N; i++) { this.fre[i] = b[i]! * this.fhan[i]!; this.fim[i] = 0; }
-    this.fluxFft.transform(this.fre, this.fim);
-    let f = 0;
-    for (let k = 1; k < FLUX_N >> 1; k++) {
-      const m = Math.log1p(Math.hypot(this.fre[k]!, this.fim[k]!));
-      const d = m - this.prevMag[k]!;
-      if (d > 0) f += d;
-      this.prevMag[k] = m;
+    const samples = this.last(FLUX_LENGTH, this.fluxSamples);
+    for (let sampleIndex = 0; sampleIndex < FLUX_LENGTH; sampleIndex++) { this.fluxReal[sampleIndex] = samples[sampleIndex]! * this.fluxHannWindow[sampleIndex]!; this.fluxImaginary[sampleIndex] = 0; }
+    this.fluxFft.transform(this.fluxReal, this.fluxImaginary);
+    let fluxSum = 0;
+    for (let bin = 1; bin < FLUX_LENGTH >> 1; bin++) {
+      const magnitude = Math.log1p(Math.hypot(this.fluxReal[bin]!, this.fluxImaginary[bin]!));
+      const rise = magnitude - this.previousMagnitude[bin]!;
+      if (rise > 0) fluxSum += rise;
+      this.previousMagnitude[bin] = magnitude;
     }
-    const fr = this.rate / FLUX_HOP;
-    this.flux.push(f);
-    if (this.flux.length > fr * 10) this.flux.shift();
-    // An attack: the frame before the last is a peak, above the local mean + 1.4 σ, and 60 ms or more after the last attack.
-    const F = this.flux, i = F.length - 2;
-    if (i < 3) return;
-    const v = F[i]!;
-    if (v < F[i - 1]! || v < F[i + 1]!) return;
-    const w = Math.max(3, Math.round(fr * 0.25));
-    let s = 0, s2 = 0, c = 0, top = 0;
-    for (let j = Math.max(0, i - w); j < F.length; j++) { s += F[j]!; s2 += F[j]! * F[j]!; c++; }
-    for (const x of F) if (x > top) top = x;
-    const mean = s / c, sd = Math.sqrt(Math.max(0, s2 / c - mean * mean));
-    if (v <= mean + 1.4 * sd || v < top * 0.05) return;
-    const t = (this.total - FLUX_HOP * 1.5) / this.rate;
-    const lastOn = this.onsets[this.onsets.length - 1];
-    if (lastOn && t - lastOn.t < 0.06) return;
-    const strength = top > 0 ? v / top : 0;
-    this.onsets.push({ t, s: strength });
-    while (this.onsets.length && this.onsets[0]!.t < t - 10) this.onsets.shift();
+    const fluxFrameRate = this.rate / FLUX_HOP;
+    this.flux.push(fluxSum);
+    if (this.flux.length > fluxFrameRate * 10) this.flux.shift();
+    // An attack: the frame before the last is a peak, above the local mean + 1.4 σ, and 60 milliseconds or more after the last attack.
+    const fluxHistory = this.flux, candidateIndex = fluxHistory.length - 2;
+    if (candidateIndex < 3) return;
+    const candidateFlux = fluxHistory[candidateIndex]!;
+    if (candidateFlux < fluxHistory[candidateIndex - 1]! || candidateFlux < fluxHistory[candidateIndex + 1]!) return;
+    const neighbourhood = Math.max(3, Math.round(fluxFrameRate * 0.25));
+    let sum = 0, sumOfSquares = 0, count = 0, top = 0;
+    for (let fluxIndex = Math.max(0, candidateIndex - neighbourhood); fluxIndex < fluxHistory.length; fluxIndex++) { sum += fluxHistory[fluxIndex]!; sumOfSquares += fluxHistory[fluxIndex]! * fluxHistory[fluxIndex]!; count++; }
+    for (const fluxValue of fluxHistory) if (fluxValue > top) top = fluxValue;
+    const mean = sum / count, standardDeviation = Math.sqrt(Math.max(0, sumOfSquares / count - mean * mean));
+    if (candidateFlux <= mean + 1.4 * standardDeviation || candidateFlux < top * 0.05) return;
+    const attackTime = (this.total - FLUX_HOP * 1.5) / this.rate;
+    const lastOnset = this.onsets[this.onsets.length - 1];
+    if (lastOnset && attackTime - lastOnset.time < 0.06) return;
+    const strength = top > 0 ? candidateFlux / top : 0;
+    this.onsets.push({ time: attackTime, strength });
+    while (this.onsets.length && this.onsets[0]!.time < attackTime - 10) this.onsets.shift();
     this.pendingOnset = Math.max(this.pendingOnset, strength);
   }
 
-  private winBuf = new Float32Array(N);
-  /** Analyses the last N samples into one window and adds it to the history. Why: push calls it each 0.1 s. */
+  private windowSamples = new Float32Array(WINDOW_LENGTH);
+  /** Analyses the last `WINDOW_LENGTH` samples into one window and adds it to the history. Why: push calls it each 0.1 seconds. */
   private window(): void {
-    const sr = this.rate, half = N >> 1;
-    if (this.binRate !== sr) {
-      this.binRate = sr;
+    const sampleRate = this.rate, half = WINDOW_LENGTH >> 1;
+    if (this.binRate !== sampleRate) {
+      this.binRate = sampleRate;
       this.binMidi.fill(-1);
-      for (let k = 1; k < half; k++) {
-        const m = Math.round(69 + 12 * Math.log2((k * sr) / N / 440));
-        if (m >= MIDI_LO && m <= MIDI_HI) this.binMidi[k] = m - MIDI_LO;
+      for (let bin = 1; bin < half; bin++) {
+        const note = Math.round(69 + 12 * Math.log2((bin * sampleRate) / WINDOW_LENGTH / 440));
+        if (note >= MIDI_LO && note <= MIDI_HI) this.binMidi[bin] = note - MIDI_LO;
       }
-      for (let b = 0; b < BANDS; b++) {
-        const lo = F_LO * Math.pow(F_HI / F_LO, b / BANDS), hi = F_LO * Math.pow(F_HI / F_LO, (b + 1) / BANDS);
-        const k0 = Math.max(1, Math.round((lo * N) / sr)), k1 = Math.min(half - 1, Math.round((hi * N) / sr) - 1);
-        this.bandLo[b] = Math.min(k0, half - 1); this.bandHi[b] = Math.max(this.bandLo[b]!, k1);
+      for (let band = 0; band < BANDS; band++) {
+        const lowFrequency = LOWEST_FREQUENCY * Math.pow(HIGHEST_FREQUENCY / LOWEST_FREQUENCY, band / BANDS), highFrequency = LOWEST_FREQUENCY * Math.pow(HIGHEST_FREQUENCY / LOWEST_FREQUENCY, (band + 1) / BANDS);
+        const firstBin = Math.max(1, Math.round((lowFrequency * WINDOW_LENGTH) / sampleRate)), lastBin = Math.min(half - 1, Math.round((highFrequency * WINDOW_LENGTH) / sampleRate) - 1);
+        this.bandFirstBin[band] = Math.min(firstBin, half - 1); this.bandLastBin[band] = Math.max(this.bandFirstBin[band]!, lastBin);
       }
     }
-    const b = this.last(N, this.winBuf);
-    let sq = 0, pk = 0;
-    for (let i = 0; i < N; i++) { const v = b[i]!; sq += v * v; if (Math.abs(v) > pk) pk = Math.abs(v); this.re[i] = v * this.han[i]!; this.im[i] = 0; }
-    const rms = Math.sqrt(sq / N);
-    const spec = new Uint8Array(BANDS);
-    let peakHz = -1, peakDb = DB_FLOOR, centroid = 0, flatness = 0;
-    const crest = rms > 0 ? 20 * Math.log10(pk / rms) : 0;
-    const t = this.now;
+    const samples = this.last(WINDOW_LENGTH, this.windowSamples);
+    let sumOfSquares = 0, peak = 0;
+    for (let sampleIndex = 0; sampleIndex < WINDOW_LENGTH; sampleIndex++) { const sample = samples[sampleIndex]!; sumOfSquares += sample * sample; if (Math.abs(sample) > peak) peak = Math.abs(sample); this.real[sampleIndex] = sample * this.hannWindow[sampleIndex]!; this.imaginary[sampleIndex] = 0; }
+    const rms = Math.sqrt(sumOfSquares / WINDOW_LENGTH);
+    const spectrum = new Uint8Array(BANDS);
+    let peakHertz = -1, peakDecibels = DECIBEL_FLOOR, centroid = 0, flatness = 0;
+    const crest = rms > 0 ? 20 * Math.log10(peak / rms) : 0;
+    const time = this.now;
     const voices = new Float32Array(VOICES).fill(NaN);
-    let label: string | null = null, hz = -1;
-    const wc = new Float32Array(12);
+    let label: string | null = null, pitchHertz = -1;
+    const windowChroma = new Float32Array(12);
     if (rms >= SILENT_RMS) {
-      this.fft.transform(this.re, this.im);
-      // The spectrum in log bands (a full-scale sine: |X| = N / 4, 0 dBFS), the centroid and the flatness.
-      const toDb = 4 / N;
-      let top = 0, topK = -1, fs = 0, ms = 0, lg = 0, pw = 0, nb = 0;
-      for (let k = 1; k < half; k++) {
-        const mg = Math.hypot(this.re[k]!, this.im[k]!);
-        const f = (k * sr) / N;
-        fs += f * mg; ms += mg;
-        if (f >= F_LO && f <= F_HI) { const p2 = mg * mg + 1e-20; lg += Math.log(p2); pw += p2; nb++; }
+      this.fft.transform(this.real, this.imaginary);
+      // The spectrum in logarithmic bands (a full-scale sine: |X| = `WINDOW_LENGTH` / 4, 0 dBFS), the centroid and the flatness.
+      const fullScaleFactor = 4 / WINDOW_LENGTH;
+      let top = 0, topBin = -1, weightedFrequencySum = 0, magnitudeSum = 0, logPowerSum = 0, powerSum = 0, binCount = 0;
+      for (let bin = 1; bin < half; bin++) {
+        const magnitude = Math.hypot(this.real[bin]!, this.imaginary[bin]!);
+        const frequency = (bin * sampleRate) / WINDOW_LENGTH;
+        weightedFrequencySum += frequency * magnitude; magnitudeSum += magnitude;
+        if (frequency >= LOWEST_FREQUENCY && frequency <= HIGHEST_FREQUENCY) { const power = magnitude * magnitude + 1e-20; logPowerSum += Math.log(power); powerSum += power; binCount++; }
       }
-      for (let bd = 0; bd < BANDS; bd++) {
-        let m = 0, mk = -1;
-        for (let k = this.bandLo[bd]!; k <= this.bandHi[bd]!; k++) { const v = Math.hypot(this.re[k]!, this.im[k]!); if (v > m) { m = v; mk = k; } }
-        const db = 20 * Math.log10(m * toDb + 1e-12);
-        spec[bd] = Math.max(0, Math.min(255, Math.round(((db - DB_FLOOR) / -DB_FLOOR) * 255)));
-        if (m > top) { top = m; topK = mk; }
+      for (let band = 0; band < BANDS; band++) {
+        let loudest = 0, loudestBin = -1;
+        for (let bin = this.bandFirstBin[band]!; bin <= this.bandLastBin[band]!; bin++) { const magnitude = Math.hypot(this.real[bin]!, this.imaginary[bin]!); if (magnitude > loudest) { loudest = magnitude; loudestBin = bin; } }
+        const decibels = 20 * Math.log10(loudest * fullScaleFactor + 1e-12);
+        spectrum[band] = Math.max(0, Math.min(255, Math.round(((decibels - DECIBEL_FLOOR) / -DECIBEL_FLOOR) * 255)));
+        if (loudest > top) { top = loudest; topBin = loudestBin; }
       }
-      if (topK > 0) { peakHz = (topK * sr) / N; peakDb = 20 * Math.log10(top * toDb + 1e-12); }
-      centroid = ms > 0 ? fs / ms : 0;
-      flatness = nb && pw > 0 ? Math.exp(lg / nb) / (pw / nb) : 0;
-      const e = new Float32Array(NB);
-      for (let k = 1; k < half; k++) {
-        const bin = this.binMidi[k]!;
-        if (bin < 0) continue;
-        const mg = Math.hypot(this.re[k]!, this.im[k]!);
-        if (mg > e[bin]!) e[bin] = mg;
+      if (topBin > 0) { peakHertz = (topBin * sampleRate) / WINDOW_LENGTH; peakDecibels = 20 * Math.log10(top * fullScaleFactor + 1e-12); }
+      centroid = magnitudeSum > 0 ? weightedFrequencySum / magnitudeSum : 0;
+      flatness = binCount && powerSum > 0 ? Math.exp(logPowerSum / binCount) / (powerSum / binCount) : 0;
+      const noteEnergy = new Float32Array(NB);
+      for (let bin = 1; bin < half; bin++) {
+        const noteIndex = this.binMidi[bin]!;
+        if (noteIndex < 0) continue;
+        const magnitude = Math.hypot(this.real[bin]!, this.imaginary[bin]!);
+        if (magnitude > noteEnergy[noteIndex]!) noteEnergy[noteIndex] = magnitude;
       }
       // The notes, each on the line nearest to its last note (Song Glide). A line stays through 3 empty windows.
-      const p = pickPitches(e);
-      const slots = voiceSlots(p, this.prevVoices);
+      const pitches = pickPitches(noteEnergy);
+      const slots = voiceSlots(pitches, this.previousVoices);
       const got = new Array<number>(VOICES).fill(NaN);
-      p.slice(-VOICES).forEach((m, k) => { got[slots[k]!] = m; });
-      for (let v = 0; v < VOICES; v++) {
-        if (!isNaN(got[v]!)) { voices[v] = got[v]!; this.prevVoices[v] = got[v]!; this.gap[v] = 0; }
-        else if (!isNaN(this.prevVoices[v]!) && p.length > 0 && ++this.gap[v]! <= 3) voices[v] = this.prevVoices[v]!;
-        else { this.gap[v] = 99; this.prevVoices[v] = NaN; }
+      pitches.slice(-VOICES).forEach((pitch, pitchIndex) => { got[slots[pitchIndex]!] = pitch; });
+      for (let voice = 0; voice < VOICES; voice++) {
+        if (!isNaN(got[voice]!)) { voices[voice] = got[voice]!; this.previousVoices[voice] = got[voice]!; this.gap[voice] = 0; }
+        else if (!isNaN(this.previousVoices[voice]!) && pitches.length > 0 && ++this.gap[voice]! <= 3) voices[voice] = this.previousVoices[voice]!;
+        else { this.gap[voice] = 99; this.previousVoices[voice] = NaN; }
       }
       const chroma = new Float64Array(12);
-      for (let bin = 0; bin < NB; bin++) {
-        const m = MIDI_LO + bin;
-        if (m >= 40 && m <= 88) chroma[m % 12] = chroma[m % 12]! + e[bin]!;
+      for (let noteIndex = 0; noteIndex < NB; noteIndex++) {
+        const note = MIDI_LO + noteIndex;
+        if (note >= 40 && note <= 88) chroma[note % 12] = chroma[note % 12]! + noteEnergy[noteIndex]!;
       }
-      const c = detectChord(chroma);
-      label = c ? chordLabel(c) : null;
-      // The key: the chroma of approx. the last 20 s, normalized for each window, so that a loud passage does not decide.
-      let cs = 0;
-      for (let i = 0; i < 12; i++) cs += chroma[i]!;
-      for (let i = 0; i < 12; i++) { const v = cs > 0 ? chroma[i]! / cs : 0; wc[i] = v; this.chroma[i] = this.chroma[i]! * 0.995 + v; }
-      hz = autoCorrelate(b.subarray(N - 4096), sr);
+      const detectedChord = detectChord(chroma);
+      label = detectedChord ? chordLabel(detectedChord) : null;
+      // The key: the chroma of about the last 20 seconds, normalized for each window, so that a loud passage does not decide.
+      let chromaSum = 0;
+      for (let pitchClass = 0; pitchClass < 12; pitchClass++) chromaSum += chroma[pitchClass]!;
+      for (let pitchClass = 0; pitchClass < 12; pitchClass++) { const share = chromaSum > 0 ? chroma[pitchClass]! / chromaSum : 0; windowChroma[pitchClass] = share; this.chroma[pitchClass] = this.chroma[pitchClass]! * 0.995 + share; }
+      pitchHertz = autoCorrelate(samples.subarray(WINDOW_LENGTH - 4096), sampleRate);
     } else {
-      this.prevVoices.fill(NaN);
-      this.chroma.forEach((v, i) => { this.chroma[i] = v * 0.995; });
+      this.previousVoices.fill(NaN);
+      this.chroma.forEach((level, pitchClass) => { this.chroma[pitchClass] = level * 0.995; });
     }
     this.key = detectKey(this.chroma) ?? this.key;
-    // The chord now: a new chord must stay for 3 windows (0.3 s) to replace it (Song Glide's steadying, live).
+    // The chord now: a new chord must stay for 3 windows (0.3 seconds) to replace it (Song Glide's steadying, live).
     this.labels.push(label);
     if (this.labels.length > 3) this.labels.shift();
-    if (this.labels.length === 3 && this.labels.every((x) => x === label)) this.chord = label;
+    if (this.labels.length === 3 && this.labels.every((previousLabel) => previousLabel === label)) this.chord = label;
     if (rms < SILENT_RMS) this.chord = null;
-    // The tempo and the beat grid, once each second, from the attacks of the last 10 s.
-    if (t - this.lastTempoAt >= 1) { this.lastTempoAt = t; this.fitTempo(t); }
+    // The tempo and the beat grid, once each second, from the attacks of the last 10 seconds.
+    if (time - this.lastTempoAt >= 1) { this.lastTempoAt = time; this.fitTempo(time); }
     let beat: 0 | 1 | 2 = 0;
     if (this.bpm > 0) {
-      const per = 60 / this.bpm;
-      const k0 = Math.ceil((t - HOP_S - this.beatT0) / per), k1 = Math.floor((t - this.beatT0) / per);
-      if (k1 >= k0) {
-        const k = k1;
-        this.beatInBar = ((k - this.downOffset) % 4 + 4) % 4;
+      const beatPeriod = 60 / this.bpm;
+      const firstBeat = Math.ceil((time - HOP_SECONDS - this.gridBeatTime) / beatPeriod), lastBeat = Math.floor((time - this.gridBeatTime) / beatPeriod);
+      if (lastBeat >= firstBeat) {
+        const beatNumber = lastBeat;
+        this.beatInBar = ((beatNumber - this.downOffset) % 4 + 4) % 4;
         beat = this.beatInBar === 0 ? 2 : 1;
       }
     } else this.beatInBar = -1;
-    this.history.push({ t, voices, chord: this.chord, onset: this.pendingOnset, beat, hz, rms, chroma: wc, spec, peakHz, peakDb, centroid, flatness, crest: rms >= SILENT_RMS ? crest : 0 });
+    this.history.push({ time, voices, chord: this.chord, onset: this.pendingOnset, beat, pitchHertz, rms, chroma: windowChroma, spectrum, peakHertz, peakDecibels, centroid, flatness, crest: rms >= SILENT_RMS ? crest : 0 });
     this.pendingOnset = 0;
     if (this.history.length > KEEP) this.history.splice(0, this.history.length - KEEP);
-    this.changed.forEach((fn) => fn());
+    this.changed.forEach((listener) => listener());
   }
 
   /** Fits the tempo, the phase of the beat grid and the downbeat to the attacks. Why: window calls it once each second. */
-  private fitTempo(t: number): void {
-    const fr = this.rate / FLUX_HOP;
-    const tempo = this.onsets.length >= 6 ? detectTempo(this.flux, fr) : null;
-    if (!tempo || tempo.conf < 0.05) { if (!this.onsets.length || t - this.onsets[this.onsets.length - 1]!.t > 4) this.bpm = 0; return; }
+  private fitTempo(time: number): void {
+    const fluxFrameRate = this.rate / FLUX_HOP;
+    const tempo = this.onsets.length >= 6 ? detectTempo(this.flux, fluxFrameRate) : null;
+    if (!tempo || tempo.conf < 0.05) { if (!this.onsets.length || time - this.onsets[this.onsets.length - 1]!.time > 4) this.bpm = 0; return; }
     // Steady: follow a new tempo slowly, unless it is far off.
     this.bpm = this.bpm && Math.abs(tempo.bpm - this.bpm) < 4 ? this.bpm * 0.8 + tempo.bpm * 0.2 : tempo.bpm;
-    const p = 60 / this.bpm;
-    // The phase of the grid: the phase that the attacks fit best (Song Glide's beatGrid).
-    let bestPh = 0, bestS = -1;
-    for (let k = 0; k < 40; k++) {
-      const ph = (k / 40) * p;
-      let s = 0;
-      for (const o of this.onsets) {
-        const d = (((o.t - ph) % p) + p) % p;
-        const e = Math.min(d, p - d) / p;
-        s += o.s * Math.exp(-(e * e) / 0.004);
+    const beatPeriod = 60 / this.bpm;
+    // The phase of the grid: the phase that the attacks fit best (Song Glide's `beatGrid`).
+    let bestPhase = 0, bestScore = -1;
+    for (let step = 0; step < 40; step++) {
+      const phase = (step / 40) * beatPeriod;
+      let score = 0;
+      for (const onset of this.onsets) {
+        const offset = (((onset.time - phase) % beatPeriod) + beatPeriod) % beatPeriod;
+        const error = Math.min(offset, beatPeriod - offset) / beatPeriod;
+        score += onset.strength * Math.exp(-(error * error) / 0.004);
       }
-      if (s > bestS) { bestS = s; bestPh = ph; }
+      if (score > bestScore) { bestScore = score; bestPhase = phase; }
     }
     // The downbeat: the beat of four with the most attack.
     const slot = [0, 0, 0, 0];
-    for (const o of this.onsets) {
-      const i = Math.round((o.t - bestPh) / p);
-      if (Math.abs(o.t - (bestPh + i * p)) < p * 0.2) slot[((i % 4) + 4) % 4] = slot[((i % 4) + 4) % 4]! + o.s;
+    for (const onset of this.onsets) {
+      const beatNumber = Math.round((onset.time - bestPhase) / beatPeriod);
+      if (Math.abs(onset.time - (bestPhase + beatNumber * beatPeriod)) < beatPeriod * 0.2) slot[((beatNumber % 4) + 4) % 4] = slot[((beatNumber % 4) + 4) % 4]! + onset.strength;
     }
-    this.beatT0 = bestPh;
+    this.gridBeatTime = bestPhase;
     this.downOffset = slot.indexOf(Math.max(...slot));
   }
 }

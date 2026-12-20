@@ -10,4 +10,4 @@ for (let at = 0; at < 96000; at += 1024) {
   engine.push(block, block, 48000); // left, right, the sample rate
 }
 const now = engine.history.at(-1); // a window each 0.1 s: voices, chord, beat, pitch, spectrum …
-console.log(engine.chord, now?.peakHz, 'Hz', now?.crest, 'dB crest');
+console.log(engine.chord, now?.peakHertz, 'Hz', now?.crest, 'dB crest');
