@@ -1,0 +1,15 @@
+{
+  "midi_ci_version": 2,
+  "status": "draft",
+  "profile_messages": {
+    "20": "Profile Inquiry",
+    "21": "Reply to Profile Inquiry",
+    "22": "Set Profile On",
+    "23": "Set Profile Off",
+    "24": "Profile Enabled Report",
+    "25": "Profile Disabled Report"
+  },
+  "models": [],
+  "names": [],
+  "devices": []
+}
