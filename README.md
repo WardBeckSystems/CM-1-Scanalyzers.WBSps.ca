@@ -4,12 +4,14 @@
 No module of its own: The bucket and its engine: each face is a module of its own, and its card is in its own repo (CM-1.WBSps.ca to CM-7.WBSps.ca, mounted here).
 <!-- /made:top -->
 
-SCANALYZERS, two buckets of the Ward-Beck XTM's data tools (the SCIENCE drop-up): the Scanalyzer's song analyzer (Song Glide) and its spectrum, waterfall and song assay, live on whatever the XTM meters
-(sound card, browser tab or an MXL flow from the TAP). Song Glide's rows are each a module, and a guitar tuner makes
-the first bucket ten wide; SPECTRUM, WATERFALL and ASSAY the second. Every module has a red dot-matrix screen and a history beneath it, a window in the theme's meter
-face (lamp-lit, its ink and its red, `--sz-*` per theme): newest at the top, 0.1 s a step, five minutes kept and never more (older windows purged, on screen or off); the
-wheel goes back; Ctrl+wheel (a trackpad pinch) zooms in: time on all four together, and across NOTES (the keys, named
-when wide enough) and the GUITAR cents about the pointer; a double-click returns to now, unzoomed.
+SCANALYZERS is two buckets of data tools in the Ward-Beck XTM (ANALYZERS ▸ MUSIC and ANALYZERS ▸ SPECTRUM). They are the song analyzer
+(Song Glide) of the Scanalyzer, and its spectrum, waterfall and song assay.
+
+- They show what the XTM meters: the sound card, a browser tab or an MXL flow from the Tap.
+- The first bucket holds the rows of Song Glide and a guitar tuner. The second holds SPECTRUM, WATERFALL and ASSAY.
+- Each module has a red dot-matrix screen. Below the screen, a window shows the history in the meter colours of the theme (`--sz-*`).
+- The newest data is at the top. Each step is 0.1 s. The history keeps five minutes at most.
+- Turn the wheel to go back. Use Ctrl+wheel (or pinch a trackpad) to zoom. Double-click to go back to now.
 
 | Module | Units | Screen | History |
 |---|---|---|---|
@@ -21,13 +23,16 @@ when wide enough) and the GUITAR cents about the pointer; a double-click returns
 | **CM-6 WATERFALL** | 4 | the loudest band's level, dBFS | the spectra down the window in the Scanalyzer's Sunset colours (its waterfall freq); 3D: the same as ridgelines, the newest at the front (its 3d spectrum) |
 | **CM-7 ASSAY** | 2 | the crest factor | the spectral centroid (a log frequency line), the flatness (red, tonal … noise) and the crest factor (a bar), the Scanalyzer's song assay |
 
-`web/scan.ts` hands every metered block (`XtmAudioEngine.blockTaps`) to a Web Worker (`web/worker.ts`), off the page's
-thread; there `web/engine.ts` analyses a window of 8192 samples every 0.1 s. The worker runs only while the bucket is on
-screen; the history kept stays. `web/glide.ts` is the analysis; each module its own repo, mounted here as `CM-1.WBSps.ca/` CHORDS … `CM-7.WBSps.ca/` ASSAY (CM = Code Module, software only; its drawing in `web/CM-n.ts`), the parts they share in `web/kit.ts`; `web/index.ts` assembles the bucket; `web/scanalyzers.css`.
+`web/scan.ts` sends each metered block (`XtmAudioEngine.blockTaps`) to a Web Worker (`web/worker.ts`). In the worker, `web/engine.ts`
+analyses a window of 8192 samples each 0.1 s. The worker runs only while the bucket shows. The history stays.
 
-To use it, play music into the meters and open ANALYZERS ▸ SCANALYZERS. Each module's own repo has its steps. The third
-bucket of that view holds two [CM-14 Real-time Analysers](https://github.com/WardBeckSystems/CM-14-RTA.WBSps.ca) and a
-[CM-15 Transfer Function Analyser](https://github.com/WardBeckSystems/CM-15-Transfer-Function.WBSps.ca), which the Audio Tap runs.
+- `web/glide.ts` does the song analysis.
+- Each module is its own repository, mounted here as `CM-1.WBSps.ca/` … `CM-7.WBSps.ca/`. CM means Code Module (software only). The drawing is in `web/CM-n.ts`.
+- `web/kit.ts` holds the shared parts. `web/index.ts` builds the buckets.
+
+To use it, play music into the meters and open ANALYZERS ▸ MUSIC. The repository of each module gives its steps. The third bucket of this
+view holds two [CM-14 Real-time Analysers](https://github.com/WardBeckSystems/CM-14-RTA.WBSps.ca) and a
+[CM-15 Transfer Function Analyser](https://github.com/WardBeckSystems/CM-15-Transfer-Function.WBSps.ca). The Audio Tap runs those three.
 
 To reuse the analysis, take `ScanEngine` (`web/engine.ts`): it needs no page ([the example](docs/example.ts)). The FFT, the
 pitch detector and the chord, key and tempo finders are plain functions too.
@@ -52,36 +57,36 @@ The two buckets use no Tap API. They read the blocks that the XTM meters (`XtmAu
 
 | Export | File | What it is |
 |---|---|---|
-| `const HOP_S` | [web/engine.ts](web/engine.ts) | The time between two windows, in s. |
-| `const BANDS` | [web/engine.ts](web/engine.ts) | The spectrum of CM-5 SPECTRUM and CM-6 WATERFALL: BANDS log bands, F_LO … F_HI Hz, one byte each (0 = DB_FLOOR dBFS or less, 255 = 0 dBFS). |
-| `const bandHz` | [web/engine.ts](web/engine.ts) | Gives the centre of a band, in Hz. |
+| `const HOP_SECONDS` | [web/engine.ts](web/engine.ts) | The time between two windows, in seconds. |
+| `const BANDS` | [web/engine.ts](web/engine.ts) | The spectrum of CM-5 SPECTRUM and CM-6 WATERFALL: BANDS logarithmic bands, `LOWEST_FREQUENCY` … `HIGHEST_FREQUENCY` hertz, one byte each (0 = `DECIBEL_FLOOR` … |
+| `const bandHertz` | [web/engine.ts](web/engine.ts) | Gives the centre of a band, in hertz. |
 | `class ScanEngine` | [web/engine.ts](web/engine.ts) | The live engine: the ring of samples, the FFTs and the history of windows. |
-| `class Fft` | [web/fft.ts](web/fft.ts) | A radix-2 FFT in place, with its tables made once for the length n. |
+| `class Fft` | [web/fft.ts](web/fft.ts) | A radix-2 FFT in place, with its tables made once for the transform length. |
 | `const NOTE_NAMES` | [web/glide.ts](web/glide.ts) | The names of the 12 pitch classes from C, with ♯ and ♭. |
-| `const MIDI_LO` | [web/glide.ts](web/glide.ts) | The lowest MIDI note of the analysis (E1). |
-| `const MIDI_HI` | [web/glide.ts](web/glide.ts) | The highest MIDI note of the analysis (E7). |
-| `const NB` | [web/glide.ts](web/glide.ts) | The number of MIDI notes in the analysis. |
+| `const MIDI_LOWEST` | [web/glide.ts](web/glide.ts) | The lowest MIDI (Musical Instrument Digital Interface) note of the analysis (E1). |
+| `const MIDI_HIGHEST` | [web/glide.ts](web/glide.ts) | The highest MIDI note of the analysis (E7). |
+| `const NOTE_BIN_COUNT` | [web/glide.ts](web/glide.ts) | The number of MIDI notes in the analysis. |
 | `const VOICES` | [web/glide.ts](web/glide.ts) | The number of voice lines. |
 | `noteName(midi)` | [web/glide.ts](web/glide.ts) | Gives the name of a MIDI note, for example 'E2'. |
 | `const CHORD_TYPES` | [web/glide.ts](web/glide.ts) | The chord types: suffix, intervals from the root, and prior weight. |
 | `detectChord(chroma)` | [web/glide.ts](web/glide.ts) | Gives the best chord for a 12-bin chroma (C = 0), or null when no chord matches. |
-| `chordOdds(chroma, n)` | [web/glide.ts](web/glide.ts) | Gives the n most likely chords for a chroma, with their probabilities (a softmax of the match scores). |
+| `chordOdds(chroma, chordCount)` | [web/glide.ts](web/glide.ts) | Gives the most likely chords (chordCount of them) for a chroma, with their probabilities (a softmax of the match scores). |
 | `const chordLabel` | [web/glide.ts](web/glide.ts) | Gives the name of a chord, for example 'Am7'. |
-| `pickPitches(energy, maxVoices, rel)` | [web/glide.ts](web/glide.ts) | Gives the pitches that sound in one window's MIDI magnitudes: greedy peaks, and each pick removes its expected harmonics. |
-| `voiceSlots(p, prev, voices)` | [web/glide.ts](web/glide.ts) | Gives the voice line of each sorted pitch: slots that increase, nearest to the last note of each line (Song Glide's bestSubset). |
+| `pickPitches(energy, mostVoices, relativeFloor)` | [web/glide.ts](web/glide.ts) | Gives the pitches that sound in one window's MIDI magnitudes: greedy peaks, and each pick removes its expected harmonics. |
+| `voiceSlots(pitches, lastNotes, voices)` | [web/glide.ts](web/glide.ts) | Gives the voice line of each sorted pitch: slots that increase, nearest to the last note of each line (Song Glide's bestSubset). |
 | `detectKey(chroma)` | [web/glide.ts](web/glide.ts) | Gives the key that best matches a chroma (Krumhansl-Schmuckler), or null for silence. |
-| `detectTempo(flux, frameRate)` | [web/glide.ts](web/glide.ts) | Gives the tempo from the autocorrelation of the onset (flux) envelope, folded into 65 … 185 BPM. |
+| `detectTempo(flux, frameRate)` | [web/glide.ts](web/glide.ts) | Gives the tempo from the autocorrelation of the onset (flux) envelope, folded into 65 … 185 BPM (beats per minute). |
 | `class ScanalyzersView` | [web/index.ts](web/index.ts) | The SCANALYZERS buckets: the modules, their screens, the scroll and zoom of the history. |
-| `const dotMatrix` | [web/kit.ts](web/kit.ts) | Gives the SVG of a red dot-matrix screen with `cols` characters. |
+| `const dotMatrix` | [web/kit.ts](web/kit.ts) | Gives the SVG (Scalable Vector Graphics) of a red dot-matrix screen with `columns` characters. |
 | `const ascii` | [web/kit.ts](web/kit.ts) | Gives the text in capitals with # and b, not ♯ and ♭. |
-| `const Z0` | [web/kit.ts](web/kit.ts) | The start zoom: px for each window (0.1 s), the NOTES keys that show, the GUITAR cents on each side. |
-| `const Z` | [web/kit.ts](web/kit.ts) | The current zoom. |
-| `const clamp` | [web/kit.ts](web/kit.ts) | Keeps v in a … b. |
-| `sized(c)` | [web/kit.ts](web/kit.ts) | Sizes the canvas to the device's pixels, draws in CSS pixels, clears it, and gives it with the theme's colours; null while it has no size. |
+| `const ZOOM_START` | [web/kit.ts](web/kit.ts) | The start zoom: pixels for each window (0.1 seconds), the NOTES keys that show, the GUITAR cents on each side. |
+| `const zoom` | [web/kit.ts](web/kit.ts) | The current zoom. |
+| `const clamp` | [web/kit.ts](web/kit.ts) | Keeps the value in lowest … highest. |
+| `sized(canvas)` | [web/kit.ts](web/kit.ts) | Sizes the canvas to the device's pixels, draws in CSS pixels, clears it, and gives it with the theme's colours; null while it has no size. |
 | `const LABEL` | [web/kit.ts](web/kit.ts) | The font of the labels. |
-| `const fx` | [web/kit.ts](web/kit.ts) | Gives the x position (0 … 1) of a frequency in Hz. |
-| `octaveMarks(g, top, bottom, labels)` | [web/kit.ts](web/kit.ts) | Draws a line and the name at the A of each octave (A1 55 Hz … A9), the Scanalyzer's axis marks. |
-| `autoCorrelate(buf, rate)` | [web/pitch.ts](web/pitch.ts) | Gives one pitch in Hz, or −1 (too quiet, or no clear pitch). |
+| `const frequencyPosition` | [web/kit.ts](web/kit.ts) | Gives the horizontal position (0 … 1) of a frequency in hertz. |
+| `octaveMarks(surface, top, bottom, labels)` | [web/kit.ts](web/kit.ts) | Draws a line and the name at the A of each octave (A1 55 hertz … A9), the Scanalyzer's axis marks. |
+| `autoCorrelate(samples, rate)` | [web/pitch.ts](web/pitch.ts) | Gives one pitch in hertz, or −1 (too quiet, or no clear pitch). |
 | `const scan` | [web/scan.ts](web/scan.ts) | The one SCANALYZERS analysis of the page. |
 
 </details>
@@ -101,14 +106,14 @@ The example [docs/example.ts](docs/example.ts):
 import { ScanEngine } from '../web/engine';
 
 const engine = new ScanEngine();
-const chord = [261.63, 329.63, 392.0]; // C, E, G in Hz
+const chord = [261.63, 329.63, 392.0]; // C, E, G in hertz
 for (let at = 0; at < 96000; at += 1024) {
-  const block = Float32Array.from({ length: 1024 }, (_, i) =>
-    chord.reduce((sum, hz) => sum + 0.1 * Math.sin((2 * Math.PI * hz * (at + i)) / 48000), 0));
+  const block = Float32Array.from({ length: 1024 }, (_, sampleIndex) =>
+    chord.reduce((sum, hertz) => sum + 0.1 * Math.sin((2 * Math.PI * hertz * (at + sampleIndex)) / 48000), 0));
   engine.push(block, block, 48000); // left, right, the sample rate
 }
-const now = engine.history.at(-1); // a window each 0.1 s: voices, chord, beat, pitch, spectrum …
-console.log(engine.chord, now?.peakHz, 'Hz', now?.crest, 'dB crest');
+const now = engine.history.at(-1); // a window each 0.1 seconds: voices, chord, beat, pitch, spectrum …
+console.log(engine.chord, now?.peakHertz, 'hertz', now?.crest, 'decibels crest');
 ```
 
 Build and test:
@@ -161,6 +166,16 @@ node tools/module-test.mjs Scanalyzers.WBSps.ca
 | `test/module-test.json` | The checks for `tools/module-test.mjs` (see [TEST.md](TEST.md)) |
 
 The spare CM-10 4D FACE BALL comes through the XTM shell (`src/modules/faceball.ts`), not from Visualizers.WBSps.ca.
+
+## MIDI 2.0
+
+This module has no plugin in the Audio Tap, so it is not a MIDI (Musical Instrument Digital Interface) 2.0 device yet. The generated
+[midi/README.md](midi/README.md) and [midi/profile.json](midi/profile.json) say this. Do not edit them by hand. CM-2 can export its notes as a MIDI 1.0 file (EXPORT MIDI).
+
+## Install
+
+The two buckets are part of the XTM. They have no installer and no Tap plugin. Open https://xtm.wbsps.ca and go to ANALYZERS ▸ MUSIC.
+To hear sound from the computer in the buckets, install the [Ward-Beck Audio Tap](https://github.com/WardBeckSystems/Ward-Beck-Audio-Tap).
 
 ## Licence
 
