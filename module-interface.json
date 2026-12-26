@@ -1,0 +1,25 @@
+{
+  "format": 1,
+  "interfaceVersion": 1,
+  "path": "Scanalyzers.WBSps.ca",
+  "shell": {
+    "repository": "https://github.com/WardBeckSystems/XTM.WBSps.ca.git",
+    "commit": "a9f051b65b3c317d087279e534c4ec13c90a34f0"
+  },
+  "takes": {
+    "shell": [
+      "--test",
+      "src/audio/audio-engine",
+      "src/modules/faceball",
+      "src/modules/visible-loop",
+      "src/views/xtm/lib/dot-matrix"
+    ],
+    "otherModules": [],
+    "packages": [],
+    "audioTapWorkspace": [],
+    "gitCrates": [],
+    "outside": []
+  },
+  "selfContained": true,
+  "notYet": []
+}
