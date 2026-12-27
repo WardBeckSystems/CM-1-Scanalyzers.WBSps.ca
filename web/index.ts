@@ -88,13 +88,15 @@ export class ScanalyzersView {
     });
     frames.watch(this.element);
     scan.onChange(() => { this.dirty = true; });
-    scan.wantDisplay(ridge);
     scan.onDisplay(() => { if (this.back === 0) this.ridgeDirty = true; });
     // CM-10 4D FACE BALL (Visualizers.WBSps.ca, through the shell src/modules/faceball.ts) beside the music modules
     // when their rack has 3 free blanks (user, 2026-12-08). It is a spare (rack-ratio.ts): it uses only the blanks' room.
     this.element.innerHTML = `<div class="wbs-bay ir-bay sz-bay">${MODULES.map((moduleEntry) => this.slot(moduleEntry) + (moduleEntry.id === 'guitar' ? `<div class="ir-slot sz-slot sz-spare" data-rack-spare data-rack-units="3" style="display:none;width:525px;min-width:525px">${faceBallFace()}</div>` : '')).join('')}</div>`;
     // Each window draws when its tab opens. Why: without input nothing else draws it, and its scale did not show.
     for (const histogramCanvas of this.element.querySelectorAll('canvas[data-sz-hist]')) onShown(histogramCanvas, (on) => { if (on) this.dirty = true; });
+    // The display spectra only while 3D is on and the CM-6 window shows: it is on another tab than the music modules.
+    const waterfallCanvas = this.element.querySelector('canvas[data-sz-hist="waterfall"]');
+    if (waterfallCanvas) onShown(waterfallCanvas, (on) => scan.wantDisplay(on && ridge));
     const ball = this.element.querySelector<HTMLCanvasElement>('.sz-spare canvas');
     if (ball) new FaceBall(ball);
     this.element.addEventListener('wheel', (wheelEvent) => {
@@ -199,7 +201,7 @@ export class ScanalyzersView {
 
   /** Draws CM-6 3D: live from the display spectra (about 47 each second); after a scroll back from the windows of the history. */
   private ridges(surface: Surface, rows: AnalysisWindow[]): void {
-    if (this.back === 0 && scan.displaySpectra.length) drawRidges(surface, scan.displaySpectra, scan.displaySeconds);
+    if (this.back === 0 && scan.displaySpectra.length) drawRidges(surface, scan.liveSpectra(), scan.displaySeconds);
     else drawRidges(surface, rows.map((row) => row.spectrum), HOP_SECONDS);
   }
 
