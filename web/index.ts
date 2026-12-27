@@ -30,6 +30,8 @@ import { FaceBall, faceBallFace } from '../../src/modules/faceball';
 import { drawCents, drawShape, drawTuner, tuning } from '../CM-4.WBSps.ca/web/CM-4';
 import { drawSpectrum, hertzText } from '../CM-5.WBSps.ca/web/CM-5';
 import { drawRidges, drawWaterfall } from '../CM-6.WBSps.ca/web/CM-6';
+import { attachLevelScale, levelScaleHtml } from '../CM-6.WBSps.ca/web/level-scale';
+import { onLevelWindowChange } from '../../src/modules/level-window';
 import { drawAssay } from '../CM-7.WBSps.ca/web/CM-7';
 
 /** The localStorage key of SLOW on CM-1. */
@@ -85,9 +87,11 @@ export class ScanalyzersView {
     });
     frames.watch(this.element);
     scan.onChange(() => { this.dirty = true; });
+    onLevelWindowChange(() => { this.dirty = true; });
     // CM-10 4D FACE BALL (Visualizers.WBSps.ca, through the shell src/modules/faceball.ts) beside the music modules
     // when their rack has 3 free blanks (user, 2026-12-08). It is a spare (rack-ratio.ts): it uses only the blanks' room.
     this.element.innerHTML = `<div class="wbs-bay ir-bay sz-bay">${MODULES.map((moduleEntry) => this.slot(moduleEntry) + (moduleEntry.id === 'guitar' ? `<div class="ir-slot sz-slot sz-spare" data-rack-spare data-rack-units="3" style="display:none;width:525px;min-width:525px">${faceBallFace()}</div>` : '')).join('')}</div>`;
+    attachLevelScale(this.element); // CM-6's floor and ceiling.
     // Each window draws when its tab opens. Why: without input nothing else draws it, and its scale did not show.
     for (const histogramCanvas of this.element.querySelectorAll('canvas[data-sz-hist]')) onShown(histogramCanvas, (on) => { if (on) this.dirty = true; });
     const ball = this.element.querySelector<HTMLCanvasElement>('.sz-spare canvas');
@@ -170,13 +174,15 @@ export class ScanalyzersView {
       : moduleEntry.id === 'waterfall' ? `<div class="sz-keys"><button type="button" class="wbs-key${ridge ? ' active' : ''}" data-sz-3d aria-pressed="${ridge}" title="The spectra as ridgelines, the newest at the front">3D</button></div>` : '';
     const box = moduleEntry.id === 'guitar' ? '<canvas class="sz-tuner" data-sz-tuner></canvas>' : '';
     const shape = moduleEntry.id === 'guitar' ? '<canvas class="sz-shape" data-sz-shape></canvas>' : '';
+    const historyCanvas = `<canvas class="sz-hist" data-sz-hist="${moduleEntry.id}"></canvas>`;
+    const historyWindow = moduleEntry.id === 'waterfall' ? `<div class="sz-levels">${historyCanvas}${levelScaleHtml()}</div>` : historyCanvas;
     return `<div class="ir-slot sz-slot" data-rack-units="${moduleEntry.units}" style="width:${slotWidth}px;min-width:${slotWidth}px">
       <section class="wbs-mod ir-mod sz-mod" data-sz="${moduleEntry.id}" style="--rack-units:${moduleEntry.units}" aria-label="${moduleEntry.model} ${moduleEntry.does}">
         <div class="wbs-mod-top"><span>WBS</span><i class="wbs-screw"></i><span>${moduleEntry.model}</span></div>
         <div class="wbs-mod-grp sz-face">
           <div class="sz-screens">${moduleEntry.screens.map((flex, screenIndex) => `<div class="sz-screen" data-sz-screen="${moduleEntry.id}${screenIndex}" style="flex:${flex}"></div>`).join('')}</div>
           ${lamps}${keys}${box}
-          <canvas class="sz-hist" data-sz-hist="${moduleEntry.id}"></canvas>
+          ${historyWindow}
           ${shape}
         </div>
         <div class="wbs-mod-does">${moduleEntry.does}</div>

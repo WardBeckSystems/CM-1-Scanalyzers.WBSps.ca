@@ -24,6 +24,7 @@ The command uses [test/module-test.json](test/module-test.json). It checks these
 | The XTM, headless, on ANALYZERS → MUSIC | Bucket 1: 4 or more modules; CM-1, CM-2, CM-3 and CM-4 show; `.sz-screen`. Bucket 2: CM-5, CM-6 and CM-7 show. No part goes out of its module. No script error |
 | The tuner (`test/pitch.test.mjs`) | The six strings from 50 cents flat to 50 cents sharp, as a pure tone and with harmonics, with noise and DC: a reading within a few cents. Silence and noise: no reading |
 | The MIDI file (CM-2) | The notes, the times and the tempo of EXPORT MIDI |
+| The islands (CM-6) | The runs of bands above the floor |
 
 Exit 0: each part passed or was skipped. A failure shows the reason below the summary table. The screenshot is in the
 scratch folder.
