@@ -92,7 +92,12 @@ export class ScanalyzersView {
     // Lazy: the metered blocks go to the analysis only while the rack is on the screen (else the tap is off and the worker ended).
     const tap = (left: Float32Array, right: Float32Array, rate: number) => scan.push(left, right, rate);
     const frames = new ShownFrames(() => {
-      if (scan.quiet !== this.quiet) { this.quiet = !this.quiet; this.dirty = true; }
+      if (scan.quiet !== this.quiet) {
+        this.quiet = !this.quiet;
+        this.dirty = true;
+        // The input stopped during a capture: freeze what was kept. The analysis clock counts samples, so it shows no gap.
+        if (this.quiet && this.capture.phase === 'capturing') { this.capture = { phase: 'frozen', rows: this.capture.rows }; this.showTrigger(); }
+      }
       if (!this.dirty) return;
       this.dirty = false;
       this.paint();
