@@ -3,10 +3,13 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { registerHooks } from 'node:module';
+import { resolve } from 'node:path';
+import { pathToFileURL } from 'node:url';
 
 // The sources import each other without a file extension, as the XTM (Ward-Beck XTM console) build does.
 registerHooks({ resolve: (specifier, context, nextResolve) => nextResolve(/^\.{1,2}\/[\w/.-]*\/?[\w-]+$/.test(specifier) && context.parentURL.endsWith('.ts') ? `${specifier}.ts` : specifier, context) });
-const { ScanEngine, BANDS, DISPLAY_HOP } = await import('../web/engine.ts');
+// ENGINE=<file> tests another version of the engine, for example an old one, to see that the sweep test finds its faults.
+const { ScanEngine, BANDS, DISPLAY_HOP, FULL_RANGE, BASS_RANGE } = await import(process.env.ENGINE ? pathToFileURL(resolve(process.env.ENGINE)).href : '../web/engine.ts');
 
 const RATE = 48000;
 const BLOCK_LENGTH = 1024;
@@ -23,14 +26,14 @@ function sound() {
 }
 /** Runs the engine on `samples` in blocks, and gives its windows and its display spectra. */
 function run(samples, displayWanted, blockLength = BLOCK_LENGTH) {
-  const engine = new ScanEngine(), spectra = [], steps = [];
+  const engine = new ScanEngine(), spectra = [], bassSpectra = [], steps = [];
   engine.displayWanted = displayWanted;
-  engine.onDisplay((spectrum, seconds) => { spectra.push(spectrum); steps.push(seconds); });
+  engine.onDisplay((spectrum, bassSpectrum, seconds) => { spectra.push(spectrum); bassSpectra.push(bassSpectrum); steps.push(seconds); });
   for (let start = 0; start + blockLength <= samples.length; start += blockLength) {
     const block = samples.subarray(start, start + blockLength);
     engine.push(block, block, RATE);
   }
-  return { engine, spectra, steps };
+  return { engine, spectra, bassSpectra, steps };
 }
 
 test('a display spectrum each 1024 samples, after the first 8192, only while it is wanted', () => {
@@ -45,6 +48,8 @@ test('blocks of another length give the same display spectra', () => {
   const samples = sound().subarray(0, 96 * BLOCK_LENGTH);
   assert.deepEqual(run(samples, true, 4096).spectra, run(samples, true).spectra);
   assert.deepEqual(run(samples, true, 128).spectra, run(samples, true).spectra);
+  assert.deepEqual(run(samples, true, 4096).bassSpectra, run(samples, true).bassSpectra);
+  assert.deepEqual(run(samples, true, 128).bassSpectra, run(samples, true).bassSpectra);
 });
 
 test('the notes, the chords and the windows do not change with the display spectrum', () => {
@@ -67,3 +72,42 @@ test('a drum hit comes and goes smoothly', (testContext) => {
   assert.ok(largestFall < 6, 'no step in the decay');
   assert.ok(largestRise < 2, 'the decay does not come back');
 });
+
+/** A sine at -12 decibels whose frequency goes slowly from 30 to 200 hertz in 20 seconds. */
+function sweep(rate) {
+  let phase = 0;
+  return Float32Array.from({ length: 20 * rate }, (_, sampleIndex) => { phase += (2 * Math.PI * 30 * (200 / 30) ** (sampleIndex / (20 * rate))) / rate; return 0.25 * Math.sin(phase); });
+}
+/** The place of the one peak of a spectrum, in bands: a parabola through the loudest band and its neighbours (the middle of a flat top). */
+function peakPlace(spectrum) {
+  const top = Math.max(...spectrum), first = spectrum.indexOf(top), last = spectrum.lastIndexOf(top);
+  if (last > first) return (first + last) / 2;
+  const below = spectrum[first - 1] ?? top, above = spectrum[first + 1] ?? top, curve = below - 2 * top + above;
+  return first + (curve ? (below - above) / (2 * curve) : 0);
+}
+
+for (const rate of [44100, 48000, 96000]) for (const [name, range, key] of [['FULL', FULL_RANGE ?? { lowestHertz: 30, highestHertz: 16000 }, 'spectrum'], ['BASS', BASS_RANGE, 'bassSpectrum']]) {
+  test(`${name} at ${rate}: a sine that goes from 30 to 200 hertz draws one peak that moves with no steps`, { skip: !range }, (testContext) => {
+    const engine = new ScanEngine(), samples = sweep(rate);
+    for (let start = 0; start + BLOCK_LENGTH <= samples.length; start += BLOCK_LENGTH) engine.push(samples.subarray(start, start + BLOCK_LENGTH), samples.subarray(start, start + BLOCK_LENGTH), rate);
+    const windows = engine.history.slice(5);
+    const places = windows.map((analysisWindow) => peakPlace(analysisWindow[key]));
+    // The expected place: the frequency at the middle of the window (the low end window is about 0.34 seconds).
+    const expected = windows.map((analysisWindow) => Math.log((30 * (200 / 30) ** ((analysisWindow.time - 0.17) / 20)) / range.lowestHertz) / Math.log(range.highestHertz / range.lowestHertz) * BANDS - 0.5);
+    const largestError = Math.max(...places.map((place, index) => Math.abs(place - expected[index])));
+    const moves = places.slice(1).map((place, index) => place - places[index]);
+    // A step: the peak stands, then jumps. Compare each move over 0.5 seconds with the move that the sweep makes.
+    const spans = places.slice(5).map((place, index) => (place - places[index]) / (expected[index + 5] - expected[index]));
+    testContext.diagnostic(`largest error ${largestError.toFixed(2)} bands, largest move back ${(-Math.min(0, ...moves)).toFixed(2)}, move over 0.5 s: ${Math.min(...spans).toFixed(2)} to ${Math.max(...spans).toFixed(2)} of the sweep's`);
+    assert.ok(largestError < 1.5, 'the peak is where the sine is');
+    assert.ok(Math.min(...moves) > -0.25, 'it does not go back');
+    assert.ok(Math.min(...spans) > 0.4 && Math.max(...spans) < 1.8, 'it does not stand and then jump');
+    for (const analysisWindow of windows) {
+      const spectrum = analysisWindow[key], place = Math.round(peakPlace(spectrum)), top = spectrum[place];
+      // One peak: more than 8 bands from it (and more than 12 hertz), everything is 24 decibels or more below it.
+      const hertzOf = (band) => range.lowestHertz * (range.highestHertz / range.lowestHertz) ** ((band + 0.5) / BANDS);
+      const second = Math.max(0, ...spectrum.filter((_, band) => Math.abs(band - place) > 8 && Math.abs(hertzOf(band) - hertzOf(place)) > 12));
+      assert.ok((top - second) * 96 / 255 > 24, `one peak at ${analysisWindow.time.toFixed(1)} s`);
+    }
+  });
+}

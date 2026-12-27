@@ -43,6 +43,11 @@ const RIDGE_KEY = 'xtm.sz.3d';
 /** True when 3D is on CM-6. */
 let ridge = (() => { try { return localStorage.getItem(RIDGE_KEY) === '1'; } catch { return false; } })();
 
+/** The localStorage key of the range of CM-6: FULL (30 hertz to 16 kilohertz) or BASS (20 to 250 hertz). */
+const BASS_KEY = 'xtm.sz.bass';
+/** True when CM-6 shows the BASS range. */
+let bass = (() => { try { return localStorage.getItem(BASS_KEY) === '1'; } catch { return false; } })();
+
 /** The id of a module in the rack. */
 type ModuleId = 'chords' | 'notes' | 'rhythm' | 'guitar' | 'spectrum' | 'waterfall' | 'assay';
 /** The modules of the two racks: id, model number, name, width in units and the widths of its screens. Why: slot builds each module from it. */
@@ -134,6 +139,16 @@ export class ScanalyzersView {
     this.element.addEventListener('pointercancel', lift);
     this.element.addEventListener('click', (clickEvent) => {
       if ((clickEvent.target as HTMLElement).closest('[data-sz-midi]')) { downloadMidi(scan.history, scan.bpm); return; }
+      const rangeButton = (clickEvent.target as HTMLElement).closest<HTMLButtonElement>('[data-sz-bass]');
+      if (rangeButton) {
+        bass = !bass;
+        try { localStorage.setItem(BASS_KEY, bass ? '1' : '0'); } catch {}
+        rangeButton.classList.toggle('active', bass);
+        rangeButton.setAttribute('aria-pressed', String(bass));
+        rangeButton.textContent = bass ? 'BASS' : 'FULL';
+        this.dirty = true;
+        return;
+      }
       const keyButton = (clickEvent.target as HTMLElement).closest<HTMLButtonElement>('[data-sz-slow], [data-sz-3d]');
       if (!keyButton) return;
       const isSlow = keyButton.hasAttribute('data-sz-slow');
@@ -173,7 +188,7 @@ export class ScanalyzersView {
     const lamps = moduleEntry.id === 'rhythm' ? `<div class="sz-lamps">${[1, 2, 3, 4].map((beatNumber) => `<i data-sz-beat="${beatNumber - 1}"><b>${beatNumber}</b></i>`).join('')}</div>` : '';
     const keys = moduleEntry.id === 'chords' ? `<div class="sz-keys"><button type="button" class="wbs-key${slow ? ' active' : ''}" data-sz-slow aria-pressed="${slow}" title="A chord guess each 2 s, with how likely it is">SLOW</button></div>`
       : moduleEntry.id === 'notes' ? `<div class="sz-keys"><button type="button" class="wbs-key" data-sz-midi disabled title="The notes of the history (5 minutes at most) as a MIDI file, a track for each voice">EXPORT MIDI</button></div>`
-      : moduleEntry.id === 'waterfall' ? `<div class="sz-keys"><button type="button" class="wbs-key${ridge ? ' active' : ''}" data-sz-3d aria-pressed="${ridge}" title="The spectra as ridgelines, the newest at the front">3D</button></div>` : '';
+      : moduleEntry.id === 'waterfall' ? `<div class="sz-keys"><button type="button" class="wbs-key${bass ? ' active' : ''}" data-sz-bass aria-pressed="${bass}" title="The range: FULL, 30 Hz to 16 kHz, or BASS, 20 to 250 Hz">${bass ? 'BASS' : 'FULL'}</button><button type="button" class="wbs-key${ridge ? ' active' : ''}" data-sz-3d aria-pressed="${ridge}" title="The spectra as ridgelines, the newest at the front">3D</button></div>` : '';
     const box = moduleEntry.id === 'guitar' ? '<canvas class="sz-tuner" data-sz-tuner></canvas>' : '';
     const shape = moduleEntry.id === 'guitar' ? '<canvas class="sz-shape" data-sz-shape></canvas>' : '';
     return `<div class="ir-slot sz-slot" data-rack-units="${moduleEntry.units}" style="width:${slotWidth}px;min-width:${slotWidth}px">
@@ -199,8 +214,8 @@ export class ScanalyzersView {
 
   /** Draws CM-6 3D: live from the display spectra (about 47 each second); after a scroll back from the windows of the history. */
   private ridges(surface: Surface, rows: AnalysisWindow[]): void {
-    if (this.back === 0 && scan.displaySpectra.length) drawRidges(surface, scan.displaySpectra, scan.displaySeconds);
-    else drawRidges(surface, rows.map((row) => row.spectrum), HOP_SECONDS);
+    if (this.back === 0 && scan.displaySpectra.length) drawRidges(surface, bass ? scan.displayBassSpectra : scan.displaySpectra, scan.displaySeconds, bass);
+    else drawRidges(surface, rows.map((row) => (bass ? row.bassSpectrum : row.spectrum)), HOP_SECONDS, bass);
   }
 
   /** Draws only CM-6 3D again, live. Why: a display spectrum comes more often than a window, and the other modules do not change with it. */
@@ -253,7 +268,7 @@ export class ScanalyzersView {
       else if (id === 'notes') drawNotes(surface, rows);
       else if (id === 'rhythm') drawRhythm(surface, rows);
       else if (id === 'spectrum') drawSpectrum(surface, none ? [] : rows); // The spectrum is now: without input it is only the scale.
-      else if (id === 'waterfall') { if (ridge) this.ridges(surface, rows); else drawWaterfall(surface, rows); }
+      else if (id === 'waterfall') { if (ridge) this.ridges(surface, rows); else drawWaterfall(surface, rows, bass); }
       else if (id === 'assay') drawAssay(surface, rows);
       else drawCents(surface, rows);
     }
