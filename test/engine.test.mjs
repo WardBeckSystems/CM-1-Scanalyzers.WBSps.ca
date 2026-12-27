@@ -111,3 +111,21 @@ for (const rate of [44100, 48000, 96000]) for (const [name, range, key] of [['FU
     }
   });
 }
+
+test('the page keeps the longest time that CM-6 3D shows, at each sample rate', async (testContext) => {
+  // scan.ts with a worker that only takes messages: the replies are given to it by hand. Its purge timer is not started.
+  testContext.mock.timers.enable({ apis: ['setInterval'] });
+  globalThis.Worker = class { postMessage() {} terminate() {} };
+  testContext.after(() => { delete globalThis.Worker; });
+  const { scan } = await import('../web/scan.ts');
+  scan.wantDisplay(true);
+  scan.start();
+  // 96 slices, each 8 display spectra of 48 kHz: the zoom farthest out.
+  const longest = 96 * 8 * DISPLAY_HOP / 48000;
+  for (const rate of [44100, 48000, 96000, 192000]) {
+    for (let index = 0; index < 4000; index++) scan.worker.onmessage({ data: { displaySpectrum: new Uint8Array(BANDS), displayBassSpectrum: new Uint8Array(BANDS), displaySeconds: DISPLAY_HOP / rate } });
+    const kept = scan.displaySpectra.length * DISPLAY_HOP / rate;
+    assert.ok(kept >= longest && kept < longest + 2, `${rate}: ${kept.toFixed(1)} seconds kept`);
+  }
+  scan.stop();
+});

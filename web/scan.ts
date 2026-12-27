@@ -17,8 +17,8 @@ import type { AnalysisWindow } from './engine';
 const KEEP = 3000;
 /** The greatest age of a window, in milliseconds (5 minutes). */
 const OLDEST_AGE_MILLISECONDS = 5 * 60 * 1000;
-/** The most display spectra kept: about 22 seconds at 48 kHz. Why: the longest time that CM-6 3D shows is about 16 seconds. */
-const KEEP_DISPLAY = 1024;
+/** The time of display spectra kept, in seconds, at each sample rate. Why: the longest time that CM-6 3D shows is about 16.4 seconds; a fixed count of spectra is too short at 96 kHz and above. */
+const KEEP_DISPLAY_SECONDS = 17;
 
 /** The history, the key, the tempo and the beat that the worker sends, and the start and stop of the worker. Why: one object, `scan`. */
 class Scan {
@@ -67,7 +67,8 @@ class Scan {
         this.displaySeconds = reply.displaySeconds;
         this.displayAt = performance.now();
         this.displayBassSpectra.unshift(reply.displayBassSpectrum);
-        if (this.displaySpectra.unshift(reply.displaySpectrum) > KEEP_DISPLAY) { this.displaySpectra.pop(); this.displayBassSpectra.pop(); }
+        this.displaySpectra.unshift(reply.displaySpectrum);
+        while (this.displaySpectra.length > Math.ceil(KEEP_DISPLAY_SECONDS / this.displaySeconds)) { this.displaySpectra.pop(); this.displayBassSpectra.pop(); }
         this.displayed.forEach((listener) => listener());
         return;
       }
