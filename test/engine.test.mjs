@@ -112,6 +112,24 @@ for (const rate of [44100, 48000, 96000]) for (const [name, range, key] of [['FU
   });
 }
 
+test('the two ranges are 30 hertz to 16 kilohertz and 20 to 250 hertz', () => {
+  assert.deepEqual(FULL_RANGE, { lowestHertz: 30, highestHertz: 16000 });
+  assert.deepEqual(BASS_RANGE, { lowestHertz: 20, highestHertz: 250 });
+});
+
+// Below 250 hertz the bands come from the longer FFT (Fast Fourier Transform), above it from the main one: a sine must read the same level from both.
+for (const rate of [44100, 48000, 96000, 192000]) {
+  test(`at ${rate}: a steady sine at -12 decibels has the same level on both sides of 250 hertz`, () => {
+    for (const hertz of [100, 200, 235, 245, 255, 265, 300, 1000]) {
+      const samples = Float32Array.from({ length: rate }, (_, sampleIndex) => 0.25 * Math.sin((2 * Math.PI * hertz * sampleIndex) / rate));
+      const engine = new ScanEngine();
+      for (let start = 0; start + BLOCK_LENGTH <= samples.length; start += BLOCK_LENGTH) engine.push(samples.subarray(start, start + BLOCK_LENGTH), samples.subarray(start, start + BLOCK_LENGTH), rate);
+      const level = Math.max(...engine.history.at(-1).spectrum) * 96 / 255 - 96;
+      assert.ok(Math.abs(level + 12) < 1.6, `${hertz} hertz reads ${level.toFixed(1)}`);
+    }
+  });
+}
+
 test('the page keeps the longest time that CM-6 3D shows, at each sample rate', async (testContext) => {
   // scan.ts with a worker that only takes messages: the replies are given to it by hand. Its purge timer is not started.
   testContext.mock.timers.enable({ apis: ['setInterval'] });
@@ -126,6 +144,55 @@ test('the page keeps the longest time that CM-6 3D shows, at each sample rate', 
     for (let index = 0; index < 4000; index++) scan.worker.onmessage({ data: { displaySpectrum: new Uint8Array(BANDS), displayBassSpectrum: new Uint8Array(BANDS), displaySeconds: DISPLAY_HOP / rate } });
     const kept = scan.displaySpectra.length * DISPLAY_HOP / rate;
     assert.ok(kept >= longest && kept < longest + 2, `${rate}: ${kept.toFixed(1)} seconds kept`);
+    assert.equal(scan.displayBassSpectra.length, scan.displaySpectra.length, 'both ranges keep the same time');
   }
+  scan.stop();
+});
+
+test('the worker sends display spectra to the page only while they are wanted', async (testContext) => {
+  // worker.ts and scan.ts joined without a thread: each message goes straight to the other side.
+  testContext.mock.timers.enable({ apis: ['setInterval'] });
+  let page = null;
+  globalThis.self = { postMessage: (data) => page?.onmessage({ data }) };
+  globalThis.Worker = class { constructor() { page = this; } postMessage(data) { globalThis.self.onmessage({ data }); } terminate() { page = null; } };
+  testContext.after(() => { delete globalThis.Worker; delete globalThis.self; });
+  await import('../web/worker.ts');
+  const { scan } = await import('../web/scan.ts');
+  scan.wantDisplay(false);
+  const samples = sound();
+  let position = 0, told = 0;
+  const push = (count) => { for (let index = 0; index < count; index++, position += BLOCK_LENGTH) { const block = samples.subarray(position, position + BLOCK_LENGTH); scan.push(block, block, RATE); } };
+  scan.onDisplay(() => told++);
+
+  scan.wantDisplay(true); // Before the start: start() asks the new worker.
+  scan.start();
+  push(20);
+  assert.ok(scan.displaySpectra.length >= 10, 'the spectra come');
+  assert.equal(told, scan.displaySpectra.length);
+  const newest = scan.displaySpectra[0];
+  push(1);
+  assert.equal(scan.displaySpectra[1], newest, 'the newest is first');
+
+  scan.wantDisplay(false);
+  assert.equal(scan.displaySpectra.length, 0);
+  assert.equal(scan.displayBassSpectra.length, 0);
+  told = 0;
+  push(20);
+  assert.equal(told, 0, 'the worker sends none');
+  scan.wantDisplay(true);
+  push(2);
+  assert.ok(told > 0, 'the worker sends them again');
+
+  // The ages that the new display spectra do not reach come from the history windows, so the surface stays full.
+  const live = scan.liveSpectra();
+  assert.equal(live[0], scan.displaySpectra[0]);
+  const age = scan.displaySpectra.length * scan.displaySeconds;
+  assert.equal(live[scan.displaySpectra.length], scan.history[scan.history.length - 1 - Math.floor(age / 0.1)].spectrum);
+  assert.equal(live.at(-1), scan.history[0].spectrum, 'it goes back to the oldest window');
+  const liveBass = scan.liveSpectra(true);
+  assert.equal(liveBass.length, live.length);
+  assert.equal(liveBass[0], scan.displayBassSpectra[0]);
+  assert.equal(liveBass[scan.displayBassSpectra.length], scan.history[scan.history.length - 1 - Math.floor(age / 0.1)].bassSpectrum);
+  assert.equal(liveBass.at(-1), scan.history[0].bassSpectrum, 'BASS goes back to the oldest window too');
   scan.stop();
 });

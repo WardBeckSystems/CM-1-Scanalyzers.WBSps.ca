@@ -11,7 +11,7 @@
  * Used by: index.ts.
  */
 import type { Key } from './glide';
-import type { AnalysisWindow } from './engine';
+import { HOP_SECONDS, type AnalysisWindow } from './engine';
 
 /** The most windows kept: five minutes, as in engine.ts. */
 const KEEP = 3000;
@@ -89,6 +89,19 @@ class Scan {
   }
   /** Removes the display spectra of both ranges. */
   private forgetDisplay(): void { this.displaySpectra.length = 0; this.displayBassSpectra.length = 0; }
+  /**
+   * Gives the spectra of the live CM-6 3D in one range (FULL, or BASS when `bass` is true), the newest first: the display spectra, then, for the ages that they do not reach yet, the spectra of the history windows at the same step.
+   * Why: the display spectra start again when the rack or CM-6 comes back on the screen. Without this the surface shows the history and then falls to one slice.
+   */
+  liveSpectra(bass = false): Uint8Array[] {
+    const spectra = (bass ? this.displayBassSpectra : this.displaySpectra).slice();
+    while (spectra.length < Math.ceil(KEEP_DISPLAY_SECONDS / this.displaySeconds)) {
+      const analysisWindow = this.history[this.history.length - 1 - Math.floor((spectra.length * this.displaySeconds) / HOP_SECONDS)];
+      if (!analysisWindow) break;
+      spectra.push(bass ? analysisWindow.bassSpectrum : analysisWindow.spectrum);
+    }
+    return spectra;
+  }
   /** Calls the listener after each new display spectrum. Why: CM-6 3D draws again, more often than the windows come. */
   onDisplay(listener: () => void): void { this.displayed.add(listener); }
   /** Stops the analysis: ends the worker. Nothing runs, and the purge removes the old history. Why: the rack goes off the screen. */
