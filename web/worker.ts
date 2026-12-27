@@ -14,4 +14,9 @@ engine.onChange(() => {
   (self as unknown as Worker).postMessage({ analysisWindow, key: engine.key, bpm: engine.bpm, beatInBar: engine.beatInBar });
   engine.history.length = 0; // The page keeps the history (scan.ts). The worker keeps no second copy.
 });
-self.onmessage = (message: MessageEvent<{ samples: Float32Array; rate: number }>) => engine.push(message.data.samples, message.data.samples, message.data.rate);
+engine.onDisplay((displaySpectrum, displaySeconds) => (self as unknown as Worker).postMessage({ displaySpectrum, displaySeconds }, [displaySpectrum.buffer]));
+self.onmessage = (message: MessageEvent<{ samples?: Float32Array; rate?: number; displayWanted?: boolean }>) => {
+  const { samples, rate, displayWanted } = message.data;
+  if (displayWanted !== undefined) engine.displayWanted = displayWanted;
+  if (samples) engine.push(samples, samples, rate!);
+};

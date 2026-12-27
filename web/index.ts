@@ -19,9 +19,11 @@
  */
 import { audio } from '../../src/audio/audio-engine';
 import { scan } from './scan';
+import { HOP_SECONDS } from './engine';
 import { onShown, ShownFrames } from '../../src/modules/visible-loop';
 import { chordOdds, noteName, VOICES } from './glide';
-import { ascii, clamp, dotMatrix, sized, zoom, ZOOM_START } from './kit';
+import { ascii, clamp, dotMatrix, sized, zoom, ZOOM_START, type Surface } from './kit';
+import type { AnalysisWindow } from './engine';
 import { BLOCK, drawChords, drawGuesses, sumChroma } from '../CM-1.WBSps.ca/web/CM-1';
 import { drawNotes } from '../CM-2.WBSps.ca/web/CM-2';
 import { downloadMidi, hasNotes } from '../CM-2.WBSps.ca/web/midi-file';
@@ -60,6 +62,8 @@ export class ScanalyzersView {
   /** The number of windows back from now (the wheel); 0 = live. */
   private back = 0;
   private dirty = true;
+  /** True when a display spectrum came: only CM-6 3D draws again. */
+  private ridgeDirty = false;
   /** True while no input comes: CM-5, CM-6 and CM-7 then show their scale and NO INPUT. */
   private quiet = true;
   private screens = new Map<string, string>();
@@ -75,9 +79,8 @@ export class ScanalyzersView {
     const tap = (left: Float32Array, right: Float32Array, rate: number) => scan.push(left, right, rate);
     const frames = new ShownFrames(() => {
       if (scan.quiet !== this.quiet) { this.quiet = !this.quiet; this.dirty = true; }
-      if (!this.dirty) return;
-      this.dirty = false;
-      this.paint();
+      if (this.dirty) { this.dirty = false; this.ridgeDirty = false; this.paint(); }
+      else if (this.ridgeDirty) { this.ridgeDirty = false; this.paintRidges(); }
     });
     onShown(this.element, (on) => {
       if (on) { scan.start(); audio.blockTaps.add(tap); this.dirty = true; }
@@ -85,6 +88,8 @@ export class ScanalyzersView {
     });
     frames.watch(this.element);
     scan.onChange(() => { this.dirty = true; });
+    scan.wantDisplay(ridge);
+    scan.onDisplay(() => { if (this.back === 0) this.ridgeDirty = true; });
     // CM-10 4D FACE BALL (Visualizers.WBSps.ca, through the shell src/modules/faceball.ts) beside the music modules
     // when their rack has 3 free blanks (user, 2026-12-08). It is a spare (rack-ratio.ts): it uses only the blanks' room.
     this.element.innerHTML = `<div class="wbs-bay ir-bay sz-bay">${MODULES.map((moduleEntry) => this.slot(moduleEntry) + (moduleEntry.id === 'guitar' ? `<div class="ir-slot sz-slot sz-spare" data-rack-spare data-rack-units="3" style="display:none;width:525px;min-width:525px">${faceBallFace()}</div>` : '')).join('')}</div>`;
@@ -134,6 +139,7 @@ export class ScanalyzersView {
       const isSlow = keyButton.hasAttribute('data-sz-slow');
       const on = isSlow ? (slow = !slow) : (ridge = !ridge);
       try { localStorage.setItem(isSlow ? SLOW_KEY : RIDGE_KEY, on ? '1' : '0'); } catch {}
+      if (!isSlow) scan.wantDisplay(on);
       keyButton.classList.toggle('active', on);
       keyButton.setAttribute('aria-pressed', String(on));
       this.dirty = true;
@@ -191,6 +197,20 @@ export class ScanalyzersView {
     if (screenElement) screenElement.innerHTML = dotMatrix(text, columns);
   }
 
+  /** Draws CM-6 3D: live from the display spectra (about 47 each second); after a scroll back from the windows of the history. */
+  private ridges(surface: Surface, rows: AnalysisWindow[]): void {
+    if (this.back === 0 && scan.displaySpectra.length) drawRidges(surface, scan.displaySpectra, scan.displaySeconds);
+    else drawRidges(surface, rows.map((row) => row.spectrum), HOP_SECONDS);
+  }
+
+  /** Draws only CM-6 3D again, live. Why: a display spectrum comes more often than a window, and the other modules do not change with it. */
+  private paintRidges(): void {
+    if (!ridge) return;
+    const canvas = this.element.querySelector<HTMLCanvasElement>('canvas[data-sz-hist="waterfall"]');
+    const surface = canvas && sized(canvas);
+    if (surface) this.ridges(surface, []);
+  }
+
   /** Draws the screens, the beat lamps, each history, the tuner and the chord box. Why: the frame loop calls it after each change. */
   private paint(): void {
     const history = scan.history;
@@ -233,7 +253,7 @@ export class ScanalyzersView {
       else if (id === 'notes') drawNotes(surface, rows);
       else if (id === 'rhythm') drawRhythm(surface, rows);
       else if (id === 'spectrum') drawSpectrum(surface, none ? [] : rows); // The spectrum is now: without input it is only the scale.
-      else if (id === 'waterfall') { if (ridge) drawRidges(surface, rows); else drawWaterfall(surface, rows); }
+      else if (id === 'waterfall') { if (ridge) this.ridges(surface, rows); else drawWaterfall(surface, rows); }
       else if (id === 'assay') drawAssay(surface, rows);
       else drawCents(surface, rows);
     }

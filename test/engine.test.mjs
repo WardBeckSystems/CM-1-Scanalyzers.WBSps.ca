@@ -1,0 +1,69 @@
+// Copyright (c) 2016 Tony Kuzub, contributor and maintainer (i@like.audio). Licensed under the Apache License, Version 2.0 (http://www.apache.org/licenses/LICENSE-2.0). Ward-Beck Systems is a trademark (Ward-Beck.com - Ward-Beck.ca).
+// The display spectrum of the engine (CM-6 3D, three-dimensional). Run: node --test test/engine.test.mjs (Node 22.18 or later: it reads the .ts files itself).
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { registerHooks } from 'node:module';
+
+// The sources import each other without a file extension, as the XTM (Ward-Beck XTM console) build does.
+registerHooks({ resolve: (specifier, context, nextResolve) => nextResolve(/^\.{1,2}\/[\w/.-]*\/?[\w-]+$/.test(specifier) && context.parentURL.endsWith('.ts') ? `${specifier}.ts` : specifier, context) });
+const { ScanEngine, BANDS, DISPLAY_HOP } = await import('../web/engine.ts');
+
+const RATE = 48000;
+const BLOCK_LENGTH = 1024;
+
+/** A noise that is the same on each run. */
+function noise(seed) { let state = seed; return () => { state ^= state << 13; state ^= state >>> 17; state ^= state << 5; return (state >>> 0) / 2 ** 31 - 1; }; }
+/** Three seconds: a chord of C, E and G, and at 1 second a drum hit (noise that decays). */
+function sound() {
+  const random = noise(7);
+  return Float32Array.from({ length: 3 * RATE }, (_, sampleIndex) => {
+    const time = sampleIndex / RATE, hit = time >= 1 ? Math.exp(-(time - 1) * 12) : 0;
+    return [261.63, 329.63, 392].reduce((sum, hertz) => sum + 0.01 * Math.sin(2 * Math.PI * hertz * time), 0) + 0.8 * hit * random();
+  });
+}
+/** Runs the engine on `samples` in blocks, and gives its windows and its display spectra. */
+function run(samples, displayWanted, blockLength = BLOCK_LENGTH) {
+  const engine = new ScanEngine(), spectra = [], steps = [];
+  engine.displayWanted = displayWanted;
+  engine.onDisplay((spectrum, seconds) => { spectra.push(spectrum); steps.push(seconds); });
+  for (let start = 0; start + blockLength <= samples.length; start += blockLength) {
+    const block = samples.subarray(start, start + blockLength);
+    engine.push(block, block, RATE);
+  }
+  return { engine, spectra, steps };
+}
+
+test('a display spectrum each 1024 samples, after the first 8192, only while it is wanted', () => {
+  const samples = sound().subarray(0, 96 * BLOCK_LENGTH);
+  assert.equal(run(samples, false).spectra.length, 0);
+  const { spectra, steps } = run(samples, true);
+  assert.equal(spectra.length, 96 - 8192 / DISPLAY_HOP + 1);
+  assert.equal(steps[0], DISPLAY_HOP / RATE);
+});
+
+test('blocks of another length give the same display spectra', () => {
+  const samples = sound().subarray(0, 96 * BLOCK_LENGTH);
+  assert.deepEqual(run(samples, true, 4096).spectra, run(samples, true).spectra);
+  assert.deepEqual(run(samples, true, 128).spectra, run(samples, true).spectra);
+});
+
+test('the notes, the chords and the windows do not change with the display spectrum', () => {
+  const samples = sound();
+  const without = run(samples, false).engine, withDisplay = run(samples, true).engine;
+  assert.ok(without.history.length >= 25);
+  assert.deepEqual(withDisplay.history, without.history);
+  assert.equal(withDisplay.chord, without.chord);
+});
+
+test('a drum hit comes and goes smoothly', (testContext) => {
+  const { spectra } = run(sound(), true);
+  // The mean level of the bands above the chord (band 60 and up is above 700 hertz): only the hit is there.
+  const levels = spectra.map((spectrum) => spectrum.subarray(60, BANDS).reduce((sum, level) => sum + level, 0) / (BANDS - 60) * 96 / 255);
+  const loudest = levels.indexOf(Math.max(...levels));
+  const tail = levels.slice(loudest, loudest + 20);
+  const largestFall = Math.max(...tail.slice(1).map((level, index) => tail[index] - level)), largestRise = Math.max(0, ...tail.slice(1).map((level, index) => level - tail[index]));
+  testContext.diagnostic(`20 steps after the loudest: ${(tail[0] - tail[19]).toFixed(1)} decibels down, largest fall ${largestFall.toFixed(1)}, largest rise ${largestRise.toFixed(1)}`);
+  assert.ok(tail[0] - tail[19] > 20, 'the hit decays');
+  assert.ok(largestFall < 6, 'no step in the decay');
+  assert.ok(largestRise < 2, 'the decay does not come back');
+});
