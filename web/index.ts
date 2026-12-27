@@ -53,6 +53,8 @@ let triggerSeconds = (() => { try { const kept = Number(localStorage.getItem(TRI
 const lengthWords = (seconds: number) => (seconds < 1 ? `${seconds * 1000} MS` : `${seconds} S`);
 /** True when a window's loudest band is above the threshold: the floor line of CM-6's scale. */
 const isAboveFloor = (row: AnalysisWindow | undefined) => !!row && isAboveThreshold(row, levelWindow().floor, DECIBEL_FLOOR);
+/** True when input comes now and its newest window is above the threshold. Why: without input the newest window is old. */
+const isAboveFloorNow = () => !scan.quiet && isAboveFloor(scan.history[scan.history.length - 1]);
 
 /** The id of a module in the rack. */
 type ModuleId = 'chords' | 'notes' | 'rhythm' | 'guitar' | 'spectrum' | 'waterfall' | 'assay';
@@ -110,7 +112,11 @@ export class ScanalyzersView {
       this.capture = advanceCapture(this.capture, newest, isAboveFloor(newest), triggerSeconds);
       if (before !== this.capture.phase) this.showTrigger();
     });
-    onLevelWindowChange(() => { this.dirty = true; });
+    onLevelWindowChange(() => {
+      // A new floor moves the threshold: an armed capture compares the level with it again, so that the move alone does not start it.
+      if (this.capture.phase === 'armed') this.capture = pressTrigger({ phase: 'live' }, isAboveFloorNow());
+      this.dirty = true;
+    });
     // CM-10 4D FACE BALL (Visualizers.WBSps.ca, through the shell src/modules/faceball.ts) beside the music modules
     // when their rack has 3 free blanks (user, 2026-12-08). It is a spare (rack-ratio.ts): it uses only the blanks' room.
     this.element.innerHTML = `<div class="wbs-bay ir-bay sz-bay">${MODULES.map((moduleEntry) => this.slot(moduleEntry) + (moduleEntry.id === 'guitar' ? `<div class="ir-slot sz-slot sz-spare" data-rack-spare data-rack-units="3" style="display:none;width:525px;min-width:525px">${faceBallFace()}</div>` : '')).join('')}</div>`;
@@ -157,7 +163,7 @@ export class ScanalyzersView {
     this.element.addEventListener('click', (clickEvent) => {
       if ((clickEvent.target as HTMLElement).closest('[data-sz-midi]')) { downloadMidi(scan.history, scan.bpm); return; }
       if ((clickEvent.target as HTMLElement).closest('[data-sz-trigger]')) {
-        this.capture = pressTrigger(this.capture, isAboveFloor(scan.history[scan.history.length - 1]));
+        this.capture = pressTrigger(this.capture, isAboveFloorNow());
         this.showTrigger();
         this.dirty = true;
         return;

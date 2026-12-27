@@ -20,7 +20,7 @@ SCANALYZERS is two buckets of data tools in the Ward-Beck XTM (ANALYZERS ▸ MUS
 | **CM-3 RHYTHM** | 2 | the tempo; four lamps for the beat in the bar | the attacks, a rule on every beat, red on each downbeat |
 | **CM-4 GUITAR** | 2 | the nearest note and its cents | the six strings and a ±50 cent needle; the cents, green within ±5; the chord now as a chord box |
 | **CM-5 SPECTRUM** | 4 | the loudest note and its frequency | the spectrum now (120 log bands, 30 Hz … 16 kHz, −96 … 0 dBFS), its peak held over 3 s red, the loudest frequency marked, an A on every octave (the Scanalyzer Examiner's spectrum, live) |
-| **CM-6 WATERFALL** | 4 | the loudest band's level, dBFS | the spectra down the window in the Scanalyzer's Sunset colours (its waterfall freq); 3D: the same as ridgelines, the newest at the front (its 3d spectrum). Beside it a dB scale with a floor and a ceiling line |
+| **CM-6 WATERFALL** | 4 | the loudest band's level, dBFS | the spectra down the window in the Scanalyzer's Sunset colours (its waterfall freq); 3D: the same as ridgelines, the newest at the front (its 3d spectrum). Beside it a dB scale with a floor and a ceiling line. TRIGGER waits for the level to rise above the floor line, captures what follows and freezes it; the key beside it sets the length, 250 ms … 4 s |
 | **CM-7 ASSAY** | 2 | the crest factor | the spectral centroid (a log frequency line), the flatness (red, tonal … noise) and the crest factor (a bar), the Scanalyzer's song assay |
 
 `web/scan.ts` sends each metered block (`XtmAudioEngine.blockTaps`) to a Web Worker (`web/worker.ts`). In the worker, `web/engine.ts`
