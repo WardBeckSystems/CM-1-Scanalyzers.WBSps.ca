@@ -26,6 +26,7 @@ The command uses [test/module-test.json](test/module-test.json). It checks these
 | The display spectrum (`test/engine.test.mjs`) | One each 1024 samples, sent only while wanted; the windows, notes and chords do not change with it; a drum hit decays without steps; the live surface is filled from the history, FULL and BASS; a slow sine sweep from 30 to 200 Hz draws one peak that moves with no steps, FULL and BASS; a steady sine has the same level on both sides of 250 Hz |
 | The MIDI file (CM-2) | The notes, the times and the tempo of EXPORT MIDI |
 | The islands (CM-6) | The runs of bands above the floor |
+| The trigger capture (CM-6) | With made-up spectra: it waits, starts where the level crosses the floor, lasts its length, freezes, goes live |
 
 Exit 0: each part passed or was skipped. A failure shows the reason below the summary table. The screenshot is in the
 scratch folder.

@@ -33,7 +33,9 @@ import { drawCents, drawShape, drawTuner, tuning } from '../CM-4.WBSps.ca/web/CM
 import { drawSpectrum, hertzText } from '../CM-5.WBSps.ca/web/CM-5';
 import { drawRidges, drawWaterfall } from '../CM-6.WBSps.ca/web/CM-6';
 import { attachLevelScale, levelScaleHtml } from '../CM-6.WBSps.ca/web/level-scale';
-import { onLevelWindowChange } from '../../src/modules/level-window';
+import { levelWindow, onLevelWindowChange } from '../../src/modules/level-window';
+import { advanceCapture, CAPTURE_LENGTH_START, CAPTURE_LENGTHS, isAboveThreshold, nextCaptureLength, pressTrigger, type Capture } from '../CM-6.WBSps.ca/web/capture';
+import { DECIBEL_FLOOR } from './engine';
 import { drawAssay } from '../CM-7.WBSps.ca/web/CM-7';
 
 /** The localStorage key of SLOW on CM-1. */
@@ -45,6 +47,16 @@ const RIDGE_KEY = 'xtm.sz.3d';
 /** True when 3D is on CM-6. */
 let ridge = (() => { try { return localStorage.getItem(RIDGE_KEY) === '1'; } catch { return false; } })();
 
+/** The localStorage key of the trigger capture's length on CM-6, in seconds. */
+const TRIGGER_KEY = 'xtm.sz.trigger-seconds';
+/** The trigger capture's length on CM-6, in seconds. */
+let triggerSeconds = (() => { try { const kept = Number(localStorage.getItem(TRIGGER_KEY)); return CAPTURE_LENGTHS.includes(kept) ? kept : CAPTURE_LENGTH_START; } catch { return CAPTURE_LENGTH_START; } })();
+/** Gives the words of the length key. */
+const lengthWords = (seconds: number) => (seconds < 1 ? `${seconds * 1000} MS` : `${seconds} S`);
+/** True when a window's loudest band is above the threshold: the floor line of CM-6's scale. */
+const isAboveFloor = (row: AnalysisWindow | undefined) => !!row && isAboveThreshold(row, levelWindow().floor, DECIBEL_FLOOR);
+/** True when input comes now and its newest window is above the threshold. Why: without input the newest window is old. */
+const isAboveFloorNow = () => !scan.quiet && isAboveFloor(scan.history[scan.history.length - 1]);
 /** The localStorage key of the range of CM-6: FULL (30 hertz to 16 kilohertz) or BASS (20 to 250 hertz). */
 const BASS_KEY = 'xtm.sz.bass';
 /** True when CM-6 shows the BASS range. */
@@ -77,6 +89,9 @@ export class ScanalyzersView {
   /** What the beat lamps, the tuner and the chord box show now (drawn again only after a change). */
   private beat = -2;
   private drawn = { tuner: '', shape: '' };
+  /** The trigger capture of CM-6, and the newest window that it has taken. */
+  private capture: Capture<AnalysisWindow> = { phase: 'live' };
+  private captured: AnalysisWindow | undefined;
   /** Keeps the container. Why: build fills it. */
   constructor(private element: HTMLElement) {}
 
@@ -85,7 +100,12 @@ export class ScanalyzersView {
     // Lazy: the metered blocks go to the analysis only while the rack is on the screen (else the tap is off and the worker ended).
     const tap = (left: Float32Array, right: Float32Array, rate: number) => scan.push(left, right, rate);
     const frames = new ShownFrames(() => {
-      if (scan.quiet !== this.quiet) { this.quiet = !this.quiet; this.dirty = true; }
+      if (scan.quiet !== this.quiet) {
+        this.quiet = !this.quiet;
+        this.dirty = true;
+        // The input stopped during a capture: freeze what was kept. The analysis clock counts samples, so it shows no gap.
+        if (this.quiet && this.capture.phase === 'capturing') { this.capture = { phase: 'frozen', rows: this.capture.rows }; this.showTrigger(); }
+      }
       if (this.dirty) { this.dirty = false; this.ridgeDirty = false; this.paint(); }
       else if (this.ridgeDirty) { this.ridgeDirty = false; this.paintRidges(); }
     });
@@ -94,8 +114,21 @@ export class ScanalyzersView {
       else { audio.blockTaps.delete(tap); scan.stop(); }
     });
     frames.watch(this.element);
-    scan.onChange(() => { this.dirty = true; });
-    onLevelWindowChange(() => { this.dirty = true; });
+    scan.onChange(() => {
+      this.dirty = true;
+      // The capture takes each window as it comes, not only the ones that are drawn.
+      const newest = scan.history[scan.history.length - 1];
+      if (!newest || newest === this.captured) return;
+      this.captured = newest;
+      const before = this.capture.phase;
+      this.capture = advanceCapture(this.capture, newest, isAboveFloor(newest), triggerSeconds);
+      if (before !== this.capture.phase) this.showTrigger();
+    });
+    onLevelWindowChange(() => {
+      // A new floor moves the threshold: an armed capture compares the level with it again, so that the move alone does not start it.
+      if (this.capture.phase === 'armed') this.capture = pressTrigger({ phase: 'live' }, isAboveFloorNow());
+      this.dirty = true;
+    });
     scan.onDisplay(() => { if (this.back === 0) this.ridgeDirty = true; });
     // CM-10 4D FACE BALL (Visualizers.WBSps.ca, through the shell src/modules/faceball.ts) beside the music modules
     // when their rack has 3 free blanks (user, 2026-12-08). It is a spare (rack-ratio.ts): it uses only the blanks' room.
@@ -145,6 +178,19 @@ export class ScanalyzersView {
     this.element.addEventListener('pointercancel', lift);
     this.element.addEventListener('click', (clickEvent) => {
       if ((clickEvent.target as HTMLElement).closest('[data-sz-midi]')) { downloadMidi(scan.history, scan.bpm); return; }
+      if ((clickEvent.target as HTMLElement).closest('[data-sz-trigger]')) {
+        this.capture = pressTrigger(this.capture, isAboveFloorNow());
+        this.showTrigger();
+        this.dirty = true;
+        return;
+      }
+      const lengthKey = (clickEvent.target as HTMLElement).closest<HTMLButtonElement>('[data-sz-length]');
+      if (lengthKey) {
+        triggerSeconds = nextCaptureLength(triggerSeconds);
+        try { localStorage.setItem(TRIGGER_KEY, String(triggerSeconds)); } catch {}
+        lengthKey.textContent = lengthWords(triggerSeconds);
+        return;
+      }
       const rangeButton = (clickEvent.target as HTMLElement).closest<HTMLButtonElement>('[data-sz-bass]');
       if (rangeButton) {
         bass = !bass;
@@ -167,6 +213,13 @@ export class ScanalyzersView {
     });
     this.element.addEventListener('dblclick', (mouseEvent) => { if ((mouseEvent.target as HTMLElement).closest('.sz-hist')) { this.back = 0; Object.assign(zoom, ZOOM_START); this.dirty = true; } });
     return this;
+  }
+
+  /** Lights the TRIGGER key while the capture is armed, capturing or frozen. */
+  private showTrigger(): void {
+    const triggerKey = this.element.querySelector('[data-sz-trigger]');
+    triggerKey?.classList.toggle('active', this.capture.phase !== 'live');
+    triggerKey?.setAttribute('aria-pressed', String(this.capture.phase !== 'live'));
   }
 
   /** Zooms for Control+wheel: in (up) or out. The time on all modules, and the keys or the cents about the pointer. Why: the user looks closely at the history. */
@@ -194,7 +247,7 @@ export class ScanalyzersView {
     const lamps = moduleEntry.id === 'rhythm' ? `<div class="sz-lamps">${[1, 2, 3, 4].map((beatNumber) => `<i data-sz-beat="${beatNumber - 1}"><b>${beatNumber}</b></i>`).join('')}</div>` : '';
     const keys = moduleEntry.id === 'chords' ? `<div class="sz-keys"><button type="button" class="wbs-key${slow ? ' active' : ''}" data-sz-slow aria-pressed="${slow}" title="A chord guess each 2 s, with how likely it is">SLOW</button></div>`
       : moduleEntry.id === 'notes' ? `<div class="sz-keys"><button type="button" class="wbs-key" data-sz-midi disabled title="The notes of the history (5 minutes at most) as a MIDI file, a track for each voice">EXPORT MIDI</button></div>`
-      : moduleEntry.id === 'waterfall' ? `<div class="sz-keys"><button type="button" class="wbs-key${bass ? ' active' : ''}" data-sz-bass aria-pressed="${bass}" title="The range: FULL, 30 Hz to 16 kHz, or BASS, 20 to 250 Hz">${bass ? 'BASS' : 'FULL'}</button><button type="button" class="wbs-key${ridge ? ' active' : ''}" data-sz-3d aria-pressed="${ridge}" title="The spectra as ridgelines, the newest at the front">3D</button></div>` : '';
+      : moduleEntry.id === 'waterfall' ? `<div class="sz-keys"><button type="button" class="wbs-key${bass ? ' active' : ''}" data-sz-bass aria-pressed="${bass}" title="The range: FULL, 30 Hz to 16 kHz, or BASS, 20 to 250 Hz">${bass ? 'BASS' : 'FULL'}</button><button type="button" class="wbs-key${ridge ? ' active' : ''}" data-sz-3d aria-pressed="${ridge}" title="The spectra as ridgelines, the newest at the front">3D</button><button type="button" class="wbs-key" data-sz-trigger aria-pressed="false" title="Wait until the level rises above the floor line, capture what follows and freeze it. Press again to go live">TRIGGER</button><button type="button" class="wbs-key" data-sz-length title="How long the capture after the trigger is. Press to change it">${lengthWords(triggerSeconds)}</button></div>` : '';
     const box = moduleEntry.id === 'guitar' ? '<canvas class="sz-tuner" data-sz-tuner></canvas>' : '';
     const shape = moduleEntry.id === 'guitar' ? '<canvas class="sz-shape" data-sz-shape></canvas>' : '';
     const historyCanvas = `<canvas class="sz-hist" data-sz-hist="${moduleEntry.id}"></canvas>`;
@@ -220,9 +273,16 @@ export class ScanalyzersView {
     if (screenElement) screenElement.innerHTML = dotMatrix(text, columns);
   }
 
+  /** Gives the windows of a frozen trigger capture, the newest first, or null while CM-6 is not frozen. */
+  private frozenRows(): AnalysisWindow[] | null {
+    return this.capture.phase === 'frozen' ? [...this.capture.rows].reverse() : null;
+  }
+
   /** Draws CM-6 3D: live from the display spectra (about 47 each second); after a scroll back from the windows of the history. */
   private ridges(surface: Surface, rows: AnalysisWindow[]): void {
-    if (this.back === 0 && scan.displaySpectra.length) drawRidges(surface, scan.liveSpectra(bass), scan.displaySeconds, bass);
+    const frozen = this.frozenRows(); // A frozen capture stays, also when display spectra still come.
+    if (frozen) drawRidges(surface, frozen.map((row) => (bass ? row.bassSpectrum : row.spectrum)), HOP_SECONDS, bass, true);
+    else if (this.back === 0 && scan.displaySpectra.length) drawRidges(surface, scan.liveSpectra(bass), scan.displaySeconds, bass);
     else drawRidges(surface, rows.map((row) => (bass ? row.bassSpectrum : row.spectrum)), HOP_SECONDS, bass);
   }
 
@@ -260,7 +320,9 @@ export class ScanalyzersView {
     const peakWindow = now && now.peakHertz > 0 ? now : null;
     const none = live && this.quiet;
     this.screen('spectrum0', none ? 'NO INPUT' : peakWindow ? `${ascii(noteName(Math.round(69 + 12 * Math.log2(peakWindow.peakHertz / 440))))} ${hertzText(peakWindow.peakHertz)}` : '--', 9);
-    this.screen('waterfall0', none ? 'NO INPUT' : peakWindow ? `${Math.round(peakWindow.peakDecibels)} DBFS` : '-- DBFS', 9);
+    // While the capture waits or holds, the screen says so, with the threshold that it waits at.
+    const captureWords = this.capture.phase === 'armed' ? `ARMED ${levelWindow().floor}` : this.capture.phase === 'capturing' ? 'CAPTURE' : this.capture.phase === 'frozen' ? 'FROZEN' : null;
+    this.screen('waterfall0', captureWords ?? (none ? 'NO INPUT' : peakWindow ? `${Math.round(peakWindow.peakDecibels)} DBFS` : '-- DBFS'), 9);
     this.screen('assay0', none ? 'NO INPUT' : now && now.crest > 0 ? `CF ${now.crest.toFixed(1)}DB` : 'CF --', 9);
     const beat = live ? scan.beatInBar : -1;
     if (beat !== this.beat) {
@@ -276,7 +338,10 @@ export class ScanalyzersView {
       else if (id === 'notes') drawNotes(surface, rows);
       else if (id === 'rhythm') drawRhythm(surface, rows);
       else if (id === 'spectrum') drawSpectrum(surface, none ? [] : rows); // The spectrum is now: without input it is only the scale.
-      else if (id === 'waterfall') { if (ridge) this.ridges(surface, rows); else drawWaterfall(surface, rows, bass); }
+      else if (id === 'waterfall') {
+        const frozen = this.frozenRows();
+        if (ridge) this.ridges(surface, rows); else drawWaterfall(surface, frozen ?? rows, bass, !!frozen);
+      }
       else if (id === 'assay') drawAssay(surface, rows);
       else drawCents(surface, rows);
     }

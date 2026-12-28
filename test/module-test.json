@@ -3,5 +3,5 @@
     {"view": "scanalyzers", "minModules": 4, "models": ["CM-1", "CM-2", "CM-3", "CM-4"], "selectors": {".sz-screen": 4}},
     {"view": "scanalyzers", "tab": "SPECTRUM", "minModules": 3, "models": ["CM-5", "CM-6", "CM-7"], "selectors": {"[data-sz-level]": 2}}
   ],
-  "checks": ["node --test Scanalyzers.WBSps.ca/test/pitch.test.mjs", "node --test Scanalyzers.WBSps.ca/test/engine.test.mjs", "node --test Scanalyzers.WBSps.ca/CM-2.WBSps.ca/test/midi-file.test.mjs", "node --test Scanalyzers.WBSps.ca/CM-6.WBSps.ca/test/level-bands.test.mjs"]
+  "checks": ["node --test Scanalyzers.WBSps.ca/test/pitch.test.mjs", "node --test Scanalyzers.WBSps.ca/test/engine.test.mjs", "node --test Scanalyzers.WBSps.ca/CM-2.WBSps.ca/test/midi-file.test.mjs", "node --test Scanalyzers.WBSps.ca/CM-6.WBSps.ca/test/level-bands.test.mjs", "node --test Scanalyzers.WBSps.ca/CM-6.WBSps.ca/test/capture.test.mjs"]
 }
