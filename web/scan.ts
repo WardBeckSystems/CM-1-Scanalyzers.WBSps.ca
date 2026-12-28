@@ -32,6 +32,8 @@ class Scan {
   get quiet(): boolean { return performance.now() - this.pushedAt > 300; }
   /** The display spectra (CM-6 3D), one each `displaySeconds`, the newest first. Empty while no view wants them. */
   readonly displaySpectra: Uint8Array[] = [];
+  /** The same for the BASS range, in step with `displaySpectra`. */
+  readonly displayBassSpectra: Uint8Array[] = [];
   displaySeconds = 1024 / 48000;
   private displayWanted = false;
   /** The arrival time of the newest display spectrum (performance.now()). */
@@ -48,7 +50,7 @@ class Scan {
     let removeCount = 0;
     while (removeCount < this.at.length && this.at[removeCount]! < old) removeCount++;
     if (this.history.length > KEEP) removeCount = Math.max(removeCount, this.history.length - KEEP);
-    if (this.displayAt < old) this.displaySpectra.length = 0;
+    if (this.displayAt < old) this.forgetDisplay();
     if (!removeCount) return;
     this.history.splice(0, removeCount);
     this.at.splice(0, removeCount);
@@ -58,14 +60,15 @@ class Scan {
   start(): void {
     if (this.worker) return;
     this.worker = new Worker(new URL('./worker.ts', import.meta.url), { type: 'module' });
-    this.worker.onmessage = (message: MessageEvent<{ analysisWindow: AnalysisWindow; key: Key | null; bpm: number; beatInBar: number } | { analysisWindow?: undefined; displaySpectrum: Uint8Array; displaySeconds: number }>) => {
+    this.worker.onmessage = (message: MessageEvent<{ analysisWindow: AnalysisWindow; key: Key | null; bpm: number; beatInBar: number } | { analysisWindow?: undefined; displaySpectrum: Uint8Array; displayBassSpectrum: Uint8Array; displaySeconds: number }>) => {
       const reply = message.data;
       if (!reply.analysisWindow) {
         if (!this.displayWanted) return;
         this.displaySeconds = reply.displaySeconds;
         this.displayAt = performance.now();
+        this.displayBassSpectra.unshift(reply.displayBassSpectrum);
         this.displaySpectra.unshift(reply.displaySpectrum);
-        while (this.displaySpectra.length > Math.ceil(KEEP_DISPLAY_SECONDS / this.displaySeconds)) this.displaySpectra.pop();
+        while (this.displaySpectra.length > Math.ceil(KEEP_DISPLAY_SECONDS / this.displaySeconds)) { this.displaySpectra.pop(); this.displayBassSpectra.pop(); }
         this.displayed.forEach((listener) => listener());
         return;
       }
@@ -81,19 +84,21 @@ class Scan {
   wantDisplay(wanted: boolean): void {
     if (wanted === this.displayWanted) return;
     this.displayWanted = wanted;
-    if (!wanted) this.displaySpectra.length = 0;
+    if (!wanted) this.forgetDisplay();
     this.worker?.postMessage({ displayWanted: wanted });
   }
+  /** Removes the display spectra of both ranges. */
+  private forgetDisplay(): void { this.displaySpectra.length = 0; this.displayBassSpectra.length = 0; }
   /**
-   * Gives the spectra of the live CM-6 3D, the newest first: the display spectra, then, for the ages that they do not reach yet, the spectra of the history windows at the same step.
+   * Gives the spectra of the live CM-6 3D in one range (FULL, or BASS when `bass` is true), the newest first: the display spectra, then, for the ages that they do not reach yet, the spectra of the history windows at the same step.
    * Why: the display spectra start again when the rack or CM-6 comes back on the screen. Without this the surface shows the history and then falls to one slice.
    */
-  liveSpectra(): Uint8Array[] {
-    const spectra = this.displaySpectra.slice();
+  liveSpectra(bass = false): Uint8Array[] {
+    const spectra = (bass ? this.displayBassSpectra : this.displaySpectra).slice();
     while (spectra.length < Math.ceil(KEEP_DISPLAY_SECONDS / this.displaySeconds)) {
       const analysisWindow = this.history[this.history.length - 1 - Math.floor((spectra.length * this.displaySeconds) / HOP_SECONDS)];
       if (!analysisWindow) break;
-      spectra.push(analysisWindow.spectrum);
+      spectra.push(bass ? analysisWindow.bassSpectrum : analysisWindow.spectrum);
     }
     return spectra;
   }
@@ -103,7 +108,7 @@ class Scan {
   stop(): void {
     this.worker?.terminate();
     this.worker = null;
-    this.displaySpectra.length = 0;
+    this.forgetDisplay();
     this.beatInBar = -1;
   }
   /** Calls the listener after each new window or purge. Why: the rack draws again. */
