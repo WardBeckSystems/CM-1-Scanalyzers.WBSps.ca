@@ -23,6 +23,8 @@ const WINDOW_LENGTH = 8192;
 const FLUX_LENGTH = 2048, FLUX_HOP = 1024;
 /** The RMS (Root Mean Square) below which a window is silence (about −50 dBFS (decibels relative to full scale)). */
 const SILENT_RMS = 0.003;
+/** The step of the display spectrum, in samples (about 21 milliseconds at 48 kHz). Why: CM-6 3D draws a surface that flows, and a drum hit decays smoothly. */
+export const DISPLAY_HOP = 1024;
 /**
  * The spectrum of CM-5 SPECTRUM and CM-6 WATERFALL: BANDS logarithmic bands, `LOWEST_FREQUENCY` … `HIGHEST_FREQUENCY` hertz, one
  * byte each (0 = `DECIBEL_FLOOR` dBFS or less, 255 = 0 dBFS). Each band is its loudest bin (the Scanalyzer's spectrum).
@@ -69,6 +71,12 @@ export class ScanEngine {
   beatInBar = -1;
   private changed = new Set<() => void>();
 
+  /** True while a view draws the display spectrum (CM-6 3D). Why: nothing is calculated that nobody sees. */
+  displayWanted = false;
+  private sinceDisplay = 0;
+  private displayListeners = new Set<(spectrum: Uint8Array, seconds: number) => void>();
+  private displaySamples = new Float32Array(WINDOW_LENGTH);
+
   private rate = 48000;
   private ring = new Float32Array(16384);
   private writePosition = 0;
@@ -110,6 +118,12 @@ export class ScanEngine {
   /** Calls `listener` after each window. Why: the worker sends each window to the page. */
   onChange(listener: () => void): void { this.changed.add(listener); }
 
+  /**
+   * Calls `listener` with each display spectrum (the last `WINDOW_LENGTH` samples, each `DISPLAY_HOP` samples) and its step in seconds, while `displayWanted`.
+   * Why: CM-6 3D. The windows, their notes and their chords do not change with it. A quiet spectrum is not set to zero, so that a decay goes down to the floor.
+   */
+  onDisplay(listener: (spectrum: Uint8Array, seconds: number) => void): void { this.displayListeners.add(listener); }
+
   /** The engine's clock now: the seconds of audio heard. */
   get now(): number { return this.total / this.rate; }
 
@@ -125,6 +139,10 @@ export class ScanEngine {
     this.sinceFlux += left.length;
     this.sinceWindow += left.length;
     while (this.sinceFlux >= FLUX_HOP) { this.sinceFlux -= FLUX_HOP; this.fluxStep(); }
+    if (this.displayWanted) {
+      this.sinceDisplay += left.length;
+      while (this.sinceDisplay >= DISPLAY_HOP) { this.sinceDisplay -= DISPLAY_HOP; this.displayStep(this.sinceDisplay); }
+    }
     const hop = Math.round(this.rate * HOP_SECONDS);
     if (this.sinceWindow >= hop) {
       this.sinceWindow %= hop;
@@ -132,10 +150,10 @@ export class ScanEngine {
     }
   }
 
-  /** Copies the last `sampleCount` samples into `out`, the oldest first. */
-  private last(sampleCount: number, out: Float32Array): Float32Array {
+  /** Copies `sampleCount` samples that end `samplesAgo` samples before the newest into `out`, the oldest first. */
+  private last(sampleCount: number, out: Float32Array, samplesAgo = 0): Float32Array {
     const ringLength = this.ring.length;
-    let readPosition = (this.writePosition - sampleCount + ringLength) % ringLength;
+    let readPosition = (this.writePosition - samplesAgo - sampleCount + 2 * ringLength) % ringLength;
     for (let sampleIndex = 0; sampleIndex < sampleCount; sampleIndex++) { out[sampleIndex] = this.ring[readPosition]!; readPosition = (readPosition + 1) % ringLength; }
     return out;
   }
@@ -176,10 +194,9 @@ export class ScanEngine {
     this.pendingOnset = Math.max(this.pendingOnset, strength);
   }
 
-  private windowSamples = new Float32Array(WINDOW_LENGTH);
-  /** Analyses the last `WINDOW_LENGTH` samples into one window and adds it to the history. Why: push calls it each 0.1 seconds. */
-  private window(): void {
-    const sampleRate = this.rate, half = WINDOW_LENGTH >> 1;
+  /** Makes the tables of the FFT bins for a sample rate, once: the note of each bin and the bins of each band. Why: the window and the display spectrum use them. */
+  private makeTables(sampleRate: number): void {
+    const half = WINDOW_LENGTH >> 1;
     if (this.binRate !== sampleRate) {
       this.binRate = sampleRate;
       this.binMidi.fill(-1);
@@ -193,6 +210,39 @@ export class ScanEngine {
         this.bandFirstBin[band] = Math.min(firstBin, half - 1); this.bandLastBin[band] = Math.max(this.bandFirstBin[band]!, lastBin);
       }
     }
+  }
+
+  /** Writes the bands of the transformed `real` and `imaginary` into `spectrum`, and gives the loudest bin of all bands. */
+  private bandSpectrum(spectrum: Uint8Array): { loudest: number; loudestBin: number } {
+    const fullScaleFactor = 4 / WINDOW_LENGTH;
+    let top = 0, topBin = -1;
+    for (let band = 0; band < BANDS; band++) {
+      let loudest = 0, loudestBin = -1;
+      for (let bin = this.bandFirstBin[band]!; bin <= this.bandLastBin[band]!; bin++) { const magnitude = Math.hypot(this.real[bin]!, this.imaginary[bin]!); if (magnitude > loudest) { loudest = magnitude; loudestBin = bin; } }
+      const decibels = 20 * Math.log10(loudest * fullScaleFactor + 1e-12);
+      spectrum[band] = Math.max(0, Math.min(255, Math.round(((decibels - DECIBEL_FLOOR) / -DECIBEL_FLOOR) * 255)));
+      if (loudest > top) { top = loudest; topBin = loudestBin; }
+    }
+    return { loudest: top, loudestBin: topBin };
+  }
+
+  /** Calculates one display spectrum of the samples that end `samplesAgo` samples before the newest. Why: push calls it each `DISPLAY_HOP` samples. */
+  private displayStep(samplesAgo: number): void {
+    if (this.total - samplesAgo < WINDOW_LENGTH || WINDOW_LENGTH + samplesAgo > this.ring.length) return;
+    this.makeTables(this.rate);
+    const samples = this.last(WINDOW_LENGTH, this.displaySamples, samplesAgo);
+    for (let sampleIndex = 0; sampleIndex < WINDOW_LENGTH; sampleIndex++) { this.real[sampleIndex] = samples[sampleIndex]! * this.hannWindow[sampleIndex]!; this.imaginary[sampleIndex] = 0; }
+    this.fft.transform(this.real, this.imaginary);
+    const spectrum = new Uint8Array(BANDS);
+    this.bandSpectrum(spectrum);
+    this.displayListeners.forEach((listener) => listener(spectrum, DISPLAY_HOP / this.rate));
+  }
+
+  private windowSamples = new Float32Array(WINDOW_LENGTH);
+  /** Analyses the last `WINDOW_LENGTH` samples into one window and adds it to the history. Why: push calls it each 0.1 seconds. */
+  private window(): void {
+    const sampleRate = this.rate, half = WINDOW_LENGTH >> 1;
+    this.makeTables(sampleRate);
     const samples = this.last(WINDOW_LENGTH, this.windowSamples);
     let sumOfSquares = 0, peak = 0;
     for (let sampleIndex = 0; sampleIndex < WINDOW_LENGTH; sampleIndex++) { const sample = samples[sampleIndex]!; sumOfSquares += sample * sample; if (Math.abs(sample) > peak) peak = Math.abs(sample); this.real[sampleIndex] = sample * this.hannWindow[sampleIndex]!; this.imaginary[sampleIndex] = 0; }
@@ -208,20 +258,14 @@ export class ScanEngine {
       this.fft.transform(this.real, this.imaginary);
       // The spectrum in logarithmic bands (a full-scale sine: |X| = `WINDOW_LENGTH` / 4, 0 dBFS), the centroid and the flatness.
       const fullScaleFactor = 4 / WINDOW_LENGTH;
-      let top = 0, topBin = -1, weightedFrequencySum = 0, magnitudeSum = 0, logPowerSum = 0, powerSum = 0, binCount = 0;
+      let top: number, topBin: number, weightedFrequencySum = 0, magnitudeSum = 0, logPowerSum = 0, powerSum = 0, binCount = 0;
       for (let bin = 1; bin < half; bin++) {
         const magnitude = Math.hypot(this.real[bin]!, this.imaginary[bin]!);
         const frequency = (bin * sampleRate) / WINDOW_LENGTH;
         weightedFrequencySum += frequency * magnitude; magnitudeSum += magnitude;
         if (frequency >= LOWEST_FREQUENCY && frequency <= HIGHEST_FREQUENCY) { const power = magnitude * magnitude + 1e-20; logPowerSum += Math.log(power); powerSum += power; binCount++; }
       }
-      for (let band = 0; band < BANDS; band++) {
-        let loudest = 0, loudestBin = -1;
-        for (let bin = this.bandFirstBin[band]!; bin <= this.bandLastBin[band]!; bin++) { const magnitude = Math.hypot(this.real[bin]!, this.imaginary[bin]!); if (magnitude > loudest) { loudest = magnitude; loudestBin = bin; } }
-        const decibels = 20 * Math.log10(loudest * fullScaleFactor + 1e-12);
-        spectrum[band] = Math.max(0, Math.min(255, Math.round(((decibels - DECIBEL_FLOOR) / -DECIBEL_FLOOR) * 255)));
-        if (loudest > top) { top = loudest; topBin = loudestBin; }
-      }
+      ({ loudest: top, loudestBin: topBin } = this.bandSpectrum(spectrum));
       if (topBin > 0) { peakHertz = (topBin * sampleRate) / WINDOW_LENGTH; peakDecibels = 20 * Math.log10(top * fullScaleFactor + 1e-12); }
       centroid = magnitudeSum > 0 ? weightedFrequencySum / magnitudeSum : 0;
       flatness = binCount && powerSum > 0 ? Math.exp(logPowerSum / binCount) / (powerSum / binCount) : 0;
