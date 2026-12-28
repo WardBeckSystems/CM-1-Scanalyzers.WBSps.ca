@@ -11,12 +11,14 @@
  * Used by: index.ts.
  */
 import type { Key } from './glide';
-import type { AnalysisWindow } from './engine';
+import { HOP_SECONDS, type AnalysisWindow } from './engine';
 
 /** The most windows kept: five minutes, as in engine.ts. */
 const KEEP = 3000;
 /** The greatest age of a window, in milliseconds (5 minutes). */
 const OLDEST_AGE_MILLISECONDS = 5 * 60 * 1000;
+/** The time of display spectra kept, in seconds, at each sample rate. Why: the longest time that CM-6 3D shows is about 16.4 seconds; a fixed count of spectra is too short at 96 kHz and above. */
+const KEEP_DISPLAY_SECONDS = 17;
 
 /** The history, the key, the tempo and the beat that the worker sends, and the start and stop of the worker. Why: one object, `scan`. */
 class Scan {
@@ -28,6 +30,15 @@ class Scan {
   private pushedAt = -Infinity;
   /** True when no block came in the last 300 milliseconds, as on CM-12 (Visualizers). Why: CM-5, CM-6 and CM-7 then say NO INPUT. */
   get quiet(): boolean { return performance.now() - this.pushedAt > 300; }
+  /** The display spectra (CM-6 3D), one each `displaySeconds`, the newest first. Empty while no view wants them. */
+  readonly displaySpectra: Uint8Array[] = [];
+  /** The same for the BASS range, in step with `displaySpectra`. */
+  readonly displayBassSpectra: Uint8Array[] = [];
+  displaySeconds = 1024 / 48000;
+  private displayWanted = false;
+  /** The arrival time of the newest display spectrum (performance.now()). */
+  private displayAt = -Infinity;
+  private displayed = new Set<() => void>();
   private changed = new Set<() => void>();
   private worker: Worker | null = null;
   /** The arrival time of each window in the history (performance.now()). */
@@ -39,6 +50,7 @@ class Scan {
     let removeCount = 0;
     while (removeCount < this.at.length && this.at[removeCount]! < old) removeCount++;
     if (this.history.length > KEEP) removeCount = Math.max(removeCount, this.history.length - KEEP);
+    if (this.displayAt < old) this.forgetDisplay();
     if (!removeCount) return;
     this.history.splice(0, removeCount);
     this.at.splice(0, removeCount);
@@ -48,19 +60,55 @@ class Scan {
   start(): void {
     if (this.worker) return;
     this.worker = new Worker(new URL('./worker.ts', import.meta.url), { type: 'module' });
-    this.worker.onmessage = (message: MessageEvent<{ analysisWindow: AnalysisWindow; key: Key | null; bpm: number; beatInBar: number }>) => {
+    this.worker.onmessage = (message: MessageEvent<{ analysisWindow: AnalysisWindow; key: Key | null; bpm: number; beatInBar: number } | { analysisWindow?: undefined; displaySpectrum: Uint8Array; displayBassSpectrum: Uint8Array; displaySeconds: number }>) => {
       const reply = message.data;
+      if (!reply.analysisWindow) {
+        if (!this.displayWanted) return;
+        this.displaySeconds = reply.displaySeconds;
+        this.displayAt = performance.now();
+        this.displayBassSpectra.unshift(reply.displayBassSpectrum);
+        this.displaySpectra.unshift(reply.displaySpectrum);
+        while (this.displaySpectra.length > Math.ceil(KEEP_DISPLAY_SECONDS / this.displaySeconds)) { this.displaySpectra.pop(); this.displayBassSpectra.pop(); }
+        this.displayed.forEach((listener) => listener());
+        return;
+      }
       this.history.push(reply.analysisWindow);
       this.at.push(performance.now());
       this.purge();
       this.key = reply.key; this.bpm = reply.bpm; this.beatInBar = reply.beatInBar;
       this.changed.forEach((listener) => listener());
     };
+    if (this.displayWanted) this.worker.postMessage({ displayWanted: true });
   }
+  /** Asks the worker for display spectra, or stops them. Why: only CM-6 3D draws them. */
+  wantDisplay(wanted: boolean): void {
+    if (wanted === this.displayWanted) return;
+    this.displayWanted = wanted;
+    if (!wanted) this.forgetDisplay();
+    this.worker?.postMessage({ displayWanted: wanted });
+  }
+  /** Removes the display spectra of both ranges. */
+  private forgetDisplay(): void { this.displaySpectra.length = 0; this.displayBassSpectra.length = 0; }
+  /**
+   * Gives the spectra of the live CM-6 3D in one range (FULL, or BASS when `bass` is true), the newest first: the display spectra, then, for the ages that they do not reach yet, the spectra of the history windows at the same step.
+   * Why: the display spectra start again when the rack or CM-6 comes back on the screen. Without this the surface shows the history and then falls to one slice.
+   */
+  liveSpectra(bass = false): Uint8Array[] {
+    const spectra = (bass ? this.displayBassSpectra : this.displaySpectra).slice();
+    while (spectra.length < Math.ceil(KEEP_DISPLAY_SECONDS / this.displaySeconds)) {
+      const analysisWindow = this.history[this.history.length - 1 - Math.floor((spectra.length * this.displaySeconds) / HOP_SECONDS)];
+      if (!analysisWindow) break;
+      spectra.push(bass ? analysisWindow.bassSpectrum : analysisWindow.spectrum);
+    }
+    return spectra;
+  }
+  /** Calls the listener after each new display spectrum. Why: CM-6 3D draws again, more often than the windows come. */
+  onDisplay(listener: () => void): void { this.displayed.add(listener); }
   /** Stops the analysis: ends the worker. Nothing runs, and the purge removes the old history. Why: the rack goes off the screen. */
   stop(): void {
     this.worker?.terminate();
     this.worker = null;
+    this.forgetDisplay();
     this.beatInBar = -1;
   }
   /** Calls the listener after each new window or purge. Why: the rack draws again. */
