@@ -6,84 +6,84 @@
    "unit": "api",
    "status": "skipped",
    "why": "--no-api",
-   "date": "2026-12-26T18:29:11Z",
-   "fingerprint": "7fe974a9b0b29e384c3c73bba36221db9c4c89852d6dbd6cbbf1d0089fe9c7d8",
-   "shellCommit": "e5939b927be67392c8cd1bfc35970b674c0579ad",
-   "moduleCommit": "2a8217ed19756a1344aa9d02e1782ddced1bcbd2",
+   "date": "2026-12-28T02:00:39Z",
+   "fingerprint": "4031fa96281ee0253f1991cc6be724be8b5fc54448f3ee12027313c829f5d516",
+   "shellCommit": "9c1f19d83f74bc1949a333cf66913442c7a7ad1f",
+   "moduleCommit": "09b19b9041274f4d0c2f7b92c673c844b643be4f",
    "tools": {
     "node": "24.11",
     "chrome": "159",
     "vite": "8.3.8"
    },
-   "dependencies": "f9f16b7730bd"
+   "dependencies": "674bb14ca175"
   },
   "checks": {
    "format": 1,
    "unit": "checks",
    "status": "pass",
-   "why": "2 ran",
-   "date": "2026-12-26T18:29:11Z",
-   "fingerprint": "7fe974a9b0b29e384c3c73bba36221db9c4c89852d6dbd6cbbf1d0089fe9c7d8",
-   "shellCommit": "e5939b927be67392c8cd1bfc35970b674c0579ad",
-   "moduleCommit": "2a8217ed19756a1344aa9d02e1782ddced1bcbd2",
+   "why": "5 ran",
+   "date": "2026-12-28T10:00:49Z",
+   "fingerprint": "4031fa96281ee0253f1991cc6be724be8b5fc54448f3ee12027313c829f5d516",
+   "shellCommit": "79035fb45620088712e332b8bd3c509efa43c865",
+   "moduleCommit": "a4422abb8fc1a9ceae2a538b1bddc374c334de3a",
    "tools": {
     "node": "24.11",
     "chrome": "159",
     "vite": "8.3.8"
    },
-   "dependencies": "f9f16b7730bd"
+   "dependencies": "674bb14ca175"
   },
   "golden": {
    "format": 1,
    "unit": "golden",
    "status": "pass",
    "why": "2 view(s) as stored",
-   "date": "2026-12-26T18:29:11Z",
-   "fingerprint": "7fe974a9b0b29e384c3c73bba36221db9c4c89852d6dbd6cbbf1d0089fe9c7d8",
-   "shellCommit": "e5939b927be67392c8cd1bfc35970b674c0579ad",
-   "moduleCommit": "2a8217ed19756a1344aa9d02e1782ddced1bcbd2",
+   "date": "2026-12-28T10:00:49Z",
+   "fingerprint": "4031fa96281ee0253f1991cc6be724be8b5fc54448f3ee12027313c829f5d516",
+   "shellCommit": "79035fb45620088712e332b8bd3c509efa43c865",
+   "moduleCommit": "a4422abb8fc1a9ceae2a538b1bddc374c334de3a",
    "tools": {
     "node": "24.11",
     "chrome": "159",
     "vite": "8.3.8"
    },
-   "dependencies": "f9f16b7730bd"
+   "dependencies": "674bb14ca175"
   },
   "links": {
    "format": 1,
    "unit": "links",
    "status": "pass",
    "why": "4 pages, 22 links, external skipped",
-   "date": "2026-12-26T18:29:11Z",
-   "fingerprint": "7fe974a9b0b29e384c3c73bba36221db9c4c89852d6dbd6cbbf1d0089fe9c7d8",
-   "shellCommit": "e5939b927be67392c8cd1bfc35970b674c0579ad",
-   "moduleCommit": "2a8217ed19756a1344aa9d02e1782ddced1bcbd2",
+   "date": "2026-12-28T10:00:49Z",
+   "fingerprint": "4031fa96281ee0253f1991cc6be724be8b5fc54448f3ee12027313c829f5d516",
+   "shellCommit": "79035fb45620088712e332b8bd3c509efa43c865",
+   "moduleCommit": "a4422abb8fc1a9ceae2a538b1bddc374c334de3a",
    "tools": {
     "node": "24.11",
     "chrome": "159",
     "vite": "8.3.8"
    },
-   "dependencies": "f9f16b7730bd"
+   "dependencies": "674bb14ca175"
   },
   "rust": {
    "format": 1,
    "unit": "rust",
    "status": "skipped",
-   "why": "--no-rust",
-   "date": "2026-12-26T18:29:11Z",
-   "fingerprint": "7fe974a9b0b29e384c3c73bba36221db9c4c89852d6dbd6cbbf1d0089fe9c7d8",
-   "shellCommit": "e5939b927be67392c8cd1bfc35970b674c0579ad",
-   "moduleCommit": "2a8217ed19756a1344aa9d02e1782ddced1bcbd2",
+   "why": "no rust/",
+   "date": "2026-12-28T02:05:24Z",
+   "fingerprint": "4031fa96281ee0253f1991cc6be724be8b5fc54448f3ee12027313c829f5d516",
+   "shellCommit": "9c1f19d83f74bc1949a333cf66913442c7a7ad1f",
+   "moduleCommit": "1c194b3b93f0af985e7ccec2628c00582cb7fc4c",
    "tools": {
     "node": "24.11",
     "chrome": "159",
     "vite": "8.3.8"
    },
-   "dependencies": "f9f16b7730bd"
+   "dependencies": "674bb14ca175"
   }
  },
  "sets": {
-  "f9f16b7730bd": [
+  "674bb14ca175": [
    "Scanalyzers.WBSps.ca/.github/workflows/links.yml",
    "Scanalyzers.WBSps.ca/.gitmodules",
    "Scanalyzers.WBSps.ca/CM-1.WBSps.ca",
@@ -103,6 +103,7 @@
    "Scanalyzers.WBSps.ca/midi/profile.json",
    "Scanalyzers.WBSps.ca/module-interface.json",
    "Scanalyzers.WBSps.ca/module.json",
+   "Scanalyzers.WBSps.ca/test/engine.test.mjs",
    "Scanalyzers.WBSps.ca/test/golden/scanalyzers-spectrum.json",
    "Scanalyzers.WBSps.ca/test/golden/scanalyzers.json",
    "Scanalyzers.WBSps.ca/test/module-test.json",
