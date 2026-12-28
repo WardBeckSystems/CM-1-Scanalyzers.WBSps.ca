@@ -35,7 +35,7 @@ import { drawRidges, drawWaterfall } from '../CM-6.WBSps.ca/web/CM-6';
 import { attachLevelScale, levelScaleHtml } from '../CM-6.WBSps.ca/web/level-scale';
 import { levelWindow, onLevelWindowChange } from '../../src/modules/level-window';
 import { advanceCapture, CAPTURE_LENGTH_START, CAPTURE_LENGTHS, isAboveThreshold, nextCaptureLength, pressTrigger, type Capture } from '../CM-6.WBSps.ca/web/capture';
-import { DECIBEL_FLOOR, type AnalysisWindow } from './engine';
+import { DECIBEL_FLOOR } from './engine';
 import { drawAssay } from '../CM-7.WBSps.ca/web/CM-7';
 
 /** The localStorage key of SLOW on CM-1. */
