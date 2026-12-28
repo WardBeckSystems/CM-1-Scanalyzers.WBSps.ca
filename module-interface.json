@@ -4,13 +4,14 @@
   "path": "Scanalyzers.WBSps.ca",
   "shell": {
     "repository": "https://github.com/WardBeckSystems/XTM.WBSps.ca.git",
-    "commit": "a9f051b65b3c317d087279e534c4ec13c90a34f0"
+    "commit": "9c1f19d83f74bc1949a333cf66913442c7a7ad1f"
   },
   "takes": {
     "shell": [
       "--test",
       "src/audio/audio-engine",
       "src/modules/faceball",
+      "src/modules/level-window",
       "src/modules/visible-loop",
       "src/views/xtm/lib/dot-matrix"
     ],

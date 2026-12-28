@@ -26,6 +26,18 @@
 .sz-mod .sz-hist { flex: 1 1 auto; min-height: 0; cursor: ns-resize; touch-action: none; }
 .sz-mod .sz-tuner { flex: none; height: 58px; }
 .sz-mod .sz-shape { flex: none; height: 120px; }
+/* CM-6's dB scale beside its history, with the floor and the ceiling lines. Each label is its line's handle: the
+   ceiling's above the line and the floor's below it, so that the two never cover each other. */
+.sz-mod .sz-levels { flex: 1 1 auto; min-height: 0; display: flex; gap: 4px; }
+.sz-mod .sz-levels .sz-hist { flex: 1 1 auto; min-width: 0; height: 100%; }
+.sz-mod .sz-level-scale { flex: none; width: 58px; box-sizing: border-box; padding: 15px 0; font: 600 9px ui-monospace, monospace; color: var(--wbs-ink, #e6eaee); }
+.sz-mod .sz-level-track { position: relative; height: 100%; }
+.sz-mod .sz-level-track i { position: absolute; right: 0; transform: translateY(-50%); font-style: normal; opacity: 0.55; }
+.sz-mod .sz-level-line { position: absolute; left: 0; width: calc(100% - 16px); height: 14px; display: flex; touch-action: none; cursor: grab; user-select: none; }
+.sz-mod .sz-level-ceiling { margin-top: -14px; align-items: flex-end; border-bottom: 2px solid #4ad7ff; }
+.sz-mod .sz-level-floor { align-items: flex-start; border-top: 2px solid #ffb02e; }
+.sz-mod .sz-level-line b { font: inherit; white-space: nowrap; padding: 0 2px; background: #0a0606; color: #fff; }
+.sz-mod .sz-level-line:focus-visible { outline: 2px solid #fff; outline-offset: 1px; }
 /* the beat in the bar: four lamps, the downbeat red */
 .sz-mod .sz-lamps { flex: none; display: flex; justify-content: space-around; height: 22px; }
 .sz-mod .sz-lamps i { display: flex; flex-direction: column; align-items: center; gap: 1px; font: 700 0.5rem 'Helvetica Neue', Helvetica, Arial, sans-serif; color: var(--wbs-ink, #e6eaee); }
