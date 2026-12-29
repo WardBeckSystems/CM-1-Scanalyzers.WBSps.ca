@@ -34,6 +34,8 @@ import { drawSpectrum, hertzText } from '../CM-5.WBSps.ca/web/CM-5';
 import { drawRidges, drawWaterfall } from '../CM-6.WBSps.ca/web/CM-6';
 import { attachLevelScale, levelScaleHtml } from '../CM-6.WBSps.ca/web/level-scale';
 import { levelWindow, onLevelWindowChange } from '../../src/modules/level-window';
+import { RoomClient, roomWords, slicesOfReply, type RoomSlices } from '../CM-6.WBSps.ca/web/room';
+import { openDotMenu } from '../../src/views/xtm/lib/dot-select';
 import { advanceCapture, CAPTURE_LENGTH_START, CAPTURE_LENGTHS, isAboveThreshold, nextCaptureLength, pressTrigger, type Capture } from '../CM-6.WBSps.ca/web/capture';
 import { DECIBEL_FLOOR } from './engine';
 import { drawAssay } from '../CM-7.WBSps.ca/web/CM-7';
@@ -92,6 +94,11 @@ export class ScanalyzersView {
   /** The trigger capture of CM-6, and the newest window that it has taken. */
   private capture: Capture<AnalysisWindow> = { phase: 'live' };
   private captured: AnalysisWindow | undefined;
+  /** The measured decay of a room on CM-6: the Tap's client, what it measured, and whether ROOM shows it. */
+  private room = new RoomClient(() => this.roomChanged());
+  private measured: RoomSlices | null = null;
+  private roomShown = false;
+  private roomState = '';
   /** Keeps the container. Why: build fills it. */
   constructor(private element: HTMLElement) {}
 
@@ -191,6 +198,8 @@ export class ScanalyzersView {
         lengthKey.textContent = lengthWords(triggerSeconds);
         return;
       }
+      const roomKey = (clickEvent.target as HTMLElement).closest<HTMLButtonElement>('[data-sz-microphone], [data-sz-sweep], [data-sz-room]');
+      if (roomKey) { void this.roomPress(roomKey); return; }
       const rangeButton = (clickEvent.target as HTMLElement).closest<HTMLButtonElement>('[data-sz-bass]');
       if (rangeButton) {
         bass = !bass;
@@ -222,6 +231,43 @@ export class ScanalyzersView {
     triggerKey?.setAttribute('aria-pressed', String(this.capture.phase !== 'live'));
   }
 
+  /** The microphone, SWEEP and ROOM keys of CM-6. Why: a sweep is started by its own key and by nothing else. */
+  private async roomPress(key: HTMLButtonElement): Promise<void> {
+    if (key.hasAttribute('data-sz-sweep')) {
+      await this.room.send(this.room.running ? { stop: true } : { start: true });
+      return;
+    }
+    await this.room.read();
+    const reply = this.room.reply;
+    if (key.hasAttribute('data-sz-microphone')) {
+      if (!reply) return;
+      const choices = reply.flows.map((flow) => ({ value: flow.id, label: flow.label || flow.id }));
+      openDotMenu(key, choices, reply.input, (value) => void this.room.send({ input: value }), key, 'Measurement microphone');
+      return;
+    }
+    this.measured ??= slicesOfReply(reply);
+    this.roomShown = !this.roomShown && !!this.measured;
+    this.roomChanged();
+  }
+
+  /** Takes a new state of the measurement: a new result is kept and shown. */
+  private roomChanged(): void {
+    const state = this.room.reply?.state ?? '';
+    if (state === 'done' && (this.roomState === 'running' || this.roomState === 'computing')) {
+      this.measured = slicesOfReply(this.room.reply);
+      this.roomShown = !!this.measured;
+    }
+    this.roomState = state;
+    const lit = (selector: string, on: boolean) => {
+      const key = this.element.querySelector(selector);
+      key?.classList.toggle('active', on);
+      key?.setAttribute('aria-pressed', String(on));
+    };
+    lit('[data-sz-sweep]', this.room.running);
+    lit('[data-sz-room]', this.roomShown);
+    this.dirty = true;
+  }
+
   /** Zooms for Control+wheel: in (up) or out. The time on all modules, and the keys or the cents about the pointer. Why: the user looks closely at the history. */
   private wheelZoom(wheelEvent: WheelEvent): void {
     const canvas = wheelEvent.target as HTMLCanvasElement;
@@ -247,7 +293,7 @@ export class ScanalyzersView {
     const lamps = moduleEntry.id === 'rhythm' ? `<div class="sz-lamps">${[1, 2, 3, 4].map((beatNumber) => `<i data-sz-beat="${beatNumber - 1}"><b>${beatNumber}</b></i>`).join('')}</div>` : '';
     const keys = moduleEntry.id === 'chords' ? `<div class="sz-keys"><button type="button" class="wbs-key${slow ? ' active' : ''}" data-sz-slow aria-pressed="${slow}" title="A chord guess each 2 s, with how likely it is">SLOW</button></div>`
       : moduleEntry.id === 'notes' ? `<div class="sz-keys"><button type="button" class="wbs-key" data-sz-midi disabled title="The notes of the history (5 minutes at most) as a MIDI file, a track for each voice">EXPORT MIDI</button></div>`
-      : moduleEntry.id === 'waterfall' ? `<div class="sz-keys"><button type="button" class="wbs-key${bass ? ' active' : ''}" data-sz-bass aria-pressed="${bass}" title="The range: FULL, 30 Hz to 16 kHz, or BASS, 20 to 250 Hz">${bass ? 'BASS' : 'FULL'}</button><button type="button" class="wbs-key${ridge ? ' active' : ''}" data-sz-3d aria-pressed="${ridge}" title="The spectra as ridgelines, the newest at the front">3D</button><button type="button" class="wbs-key" data-sz-trigger aria-pressed="false" title="Wait until the level rises above the floor line, capture what follows and freeze it. Press again to go live">TRIGGER</button><button type="button" class="wbs-key" data-sz-length title="How long the capture after the trigger is. Press to change it">${lengthWords(triggerSeconds)}</button></div>` : '';
+      : moduleEntry.id === 'waterfall' ? `<div class="sz-keys"><button type="button" class="wbs-key${bass ? ' active' : ''}" data-sz-bass aria-pressed="${bass}" title="The range: FULL, 30 Hz to 16 kHz, or BASS, 20 to 250 Hz">${bass ? 'BASS' : 'FULL'}</button><button type="button" class="wbs-key${ridge ? ' active' : ''}" data-sz-3d aria-pressed="${ridge}" title="The spectra as ridgelines, the newest at the front">3D</button><button type="button" class="wbs-key" data-sz-trigger aria-pressed="false" title="Wait until the level rises above the floor line, capture what follows and freeze it. Press again to go live">TRIGGER</button><button type="button" class="wbs-key" data-sz-length title="How long the capture after the trigger is. Press to change it">${lengthWords(triggerSeconds)}</button></div><div class="sz-keys"><button type="button" class="wbs-key" data-sz-microphone aria-haspopup="listbox" title="The flow of the measurement microphone">MIC</button><button type="button" class="wbs-key" data-sz-sweep aria-pressed="false" title="Play the sweep on the flow wbs-room-sweep and measure the room. Send that flow to the loudspeaker first. Press again to stop">SWEEP</button><button type="button" class="wbs-key" data-sz-room aria-pressed="false" title="Show the measured decay of the room">ROOM</button></div>` : '';
     const box = moduleEntry.id === 'guitar' ? '<canvas class="sz-tuner" data-sz-tuner></canvas>' : '';
     const shape = moduleEntry.id === 'guitar' ? '<canvas class="sz-shape" data-sz-shape></canvas>' : '';
     const historyCanvas = `<canvas class="sz-hist" data-sz-hist="${moduleEntry.id}"></canvas>`;
@@ -280,6 +326,8 @@ export class ScanalyzersView {
 
   /** Draws CM-6 3D: live from the display spectra (about 47 each second); after a scroll back from the windows of the history. */
   private ridges(surface: Surface, rows: AnalysisWindow[]): void {
+    // A measured decay: the direct sound at the back, the latest slice at the front.
+    if (this.roomShown && this.measured) { drawRidges(surface, bass ? this.measured.bass : this.measured.full, this.measured.sliceSeconds, bass, true); return; }
     const frozen = this.frozenRows(); // A frozen capture stays, also when display spectra still come.
     if (frozen) drawRidges(surface, frozen.map((row) => (bass ? row.bassSpectrum : row.spectrum)), HOP_SECONDS, bass, true);
     else if (this.back === 0 && scan.displaySpectra.length) drawRidges(surface, scan.liveSpectra(bass), scan.displaySeconds, bass);
@@ -288,7 +336,7 @@ export class ScanalyzersView {
 
   /** Draws only CM-6 3D again, live. Why: a display spectrum comes more often than a window, and the other modules do not change with it. */
   private paintRidges(): void {
-    if (!ridge) return;
+    if (!ridge || this.roomShown) return;
     const canvas = this.element.querySelector<HTMLCanvasElement>('canvas[data-sz-hist="waterfall"]');
     const surface = canvas && sized(canvas);
     if (surface) this.ridges(surface, []);
@@ -322,7 +370,7 @@ export class ScanalyzersView {
     this.screen('spectrum0', none ? 'NO INPUT' : peakWindow ? `${ascii(noteName(Math.round(69 + 12 * Math.log2(peakWindow.peakHertz / 440))))} ${hertzText(peakWindow.peakHertz)}` : '--', 9);
     // While the capture waits or holds, the screen says so, with the threshold that it waits at.
     const captureWords = this.capture.phase === 'armed' ? `ARMED ${levelWindow().floor}` : this.capture.phase === 'capturing' ? 'CAPTURE' : this.capture.phase === 'frozen' ? 'FROZEN' : null;
-    this.screen('waterfall0', captureWords ?? (none ? 'NO INPUT' : peakWindow ? `${Math.round(peakWindow.peakDecibels)} DBFS` : '-- DBFS'), 9);
+    this.screen('waterfall0', roomWords(this.room.reply, this.room.refused) ?? (this.roomShown ? 'ROOM' : null) ?? captureWords ?? (none ? 'NO INPUT' : peakWindow ? `${Math.round(peakWindow.peakDecibels)} DBFS` : '-- DBFS'), 9);
     this.screen('assay0', none ? 'NO INPUT' : now && now.crest > 0 ? `CF ${now.crest.toFixed(1)}DB` : 'CF --', 9);
     const beat = live ? scan.beatInBar : -1;
     if (beat !== this.beat) {
@@ -340,7 +388,7 @@ export class ScanalyzersView {
       else if (id === 'spectrum') drawSpectrum(surface, none ? [] : rows); // The spectrum is now: without input it is only the scale.
       else if (id === 'waterfall') {
         const frozen = this.frozenRows();
-        if (ridge) this.ridges(surface, rows); else drawWaterfall(surface, frozen ?? rows, bass, !!frozen);
+        if (ridge || (this.roomShown && this.measured)) this.ridges(surface, rows); else drawWaterfall(surface, frozen ?? rows, bass, !!frozen);
       }
       else if (id === 'assay') drawAssay(surface, rows);
       else drawCents(surface, rows);
