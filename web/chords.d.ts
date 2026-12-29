@@ -2,7 +2,7 @@
 /**
  * The types of chords.js (APK.audio AUDIO.GuitarChordTab, MIT): only what the GUITAR module uses.
  *
- * Why: chords.js is JavaScript. TypeScript needs these declarations. Used by: CM-4.WBSps.ca/web/CM-4.ts.
+ * Why: chords.js is JavaScript. TypeScript needs these declarations. Used by: SUB MODULE - CM-4.WBSps.ca/web/CM-4.ts.
  */
 /** The fret of each string, or null (not played). */
 export type Frets = (number | null)[];

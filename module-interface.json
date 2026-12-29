@@ -1,7 +1,7 @@
 {
   "format": 1,
   "interfaceVersion": 1,
-  "path": "Scanalyzers.WBSps.ca",
+  "path": "SUB MODULE - Scanalyzers.WBSps.ca",
   "shell": {
     "repository": "https://github.com/WardBeckSystems/XTM.WBSps.ca.git",
     "commit": "9c1f19d83f74bc1949a333cf66913442c7a7ad1f"
