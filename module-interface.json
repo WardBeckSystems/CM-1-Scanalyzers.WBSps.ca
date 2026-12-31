@@ -4,7 +4,7 @@
   "path": "SUB MODULE - Scanalyzers.WBSps.ca",
   "shell": {
     "repository": "https://github.com/WardBeckSystems/XTM.WBSps.ca.git",
-    "commit": "9c1f19d83f74bc1949a333cf66913442c7a7ad1f"
+    "commit": "b9ffeea9005bfe1d02e7f50dd8909aeb028a77d7"
   },
   "takes": {
     "shell": [
@@ -13,7 +13,8 @@
       "src/modules/faceball",
       "src/modules/level-window",
       "src/modules/visible-loop",
-      "src/views/xtm/lib/dot-matrix"
+      "src/views/xtm/lib/dot-matrix",
+      "src/views/xtm/lib/dot-select"
     ],
     "otherModules": [],
     "packages": [],
