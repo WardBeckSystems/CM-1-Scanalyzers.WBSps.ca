@@ -195,6 +195,9 @@ export class ScanEngine {
     }
   }
 
+  /** Puts silence in place of the samples that the next windows would read again. Why: TRIGGER of CM-6, pressed in a pause, waits for new sound and not for the end of the old one. */
+  forgetSamples(): void { this.ring.fill(0); this.lowRing.fill(0); }
+
   /** Copies `sampleCount` samples that end `samplesAgo` samples before the newest into `out`, the oldest first. */
   private last(sampleCount: number, out: Float32Array, samplesAgo = 0): Float32Array {
     const ringLength = this.ring.length;

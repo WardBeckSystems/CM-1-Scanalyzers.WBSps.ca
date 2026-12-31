@@ -87,6 +87,8 @@ export class ScanalyzersView {
   private ridgeDirty = false;
   /** True while no input comes: CM-5, CM-6 and CM-7 then show their scale and NO INPUT. */
   private quiet = true;
+  /** The whole seconds of the gap that lasts now, as the ages on the screen count them. */
+  private openGap = 0;
   private screens = new Map<string, string>();
   /** What the beat lamps, the tuner and the chord box show now (drawn again only after a change). */
   private beat = -2;
@@ -113,6 +115,9 @@ export class ScanalyzersView {
         // The input stopped during a capture: freeze what was kept. The analysis clock counts samples, so it shows no gap.
         if (this.quiet && this.capture.phase === 'capturing') { this.capture = { phase: 'frozen', rows: this.capture.rows }; this.showTrigger(); }
       }
+      // Without input the history stands, and its ages go up: draw them again each second.
+      const openGap = Math.floor(scan.openGapSeconds);
+      if (openGap !== this.openGap) { this.openGap = openGap; if (scan.history.length) this.dirty = true; }
       if (this.dirty) { this.dirty = false; this.ridgeDirty = false; this.paint(); }
       else if (this.ridgeDirty) { this.ridgeDirty = false; this.paintRidges(); }
     });
@@ -133,7 +138,7 @@ export class ScanalyzersView {
     });
     onLevelWindowChange(() => {
       // A new floor moves the threshold: an armed capture compares the level with it again, so that the move alone does not start it.
-      if (this.capture.phase === 'armed') this.capture = pressTrigger({ phase: 'live' }, isAboveFloorNow());
+      if (this.capture.phase === 'armed') this.armOrRelease({ phase: 'live' });
       this.dirty = true;
     });
     scan.onDisplay(() => { if (this.back === 0) this.ridgeDirty = true; });
@@ -186,7 +191,7 @@ export class ScanalyzersView {
     this.element.addEventListener('click', (clickEvent) => {
       if ((clickEvent.target as HTMLElement).closest('[data-sz-midi]')) { downloadMidi(scan.history, scan.bpm); return; }
       if ((clickEvent.target as HTMLElement).closest('[data-sz-trigger]')) {
-        this.capture = pressTrigger(this.capture, isAboveFloorNow());
+        this.armOrRelease(this.capture);
         this.showTrigger();
         this.dirty = true;
         return;
@@ -222,6 +227,12 @@ export class ScanalyzersView {
     });
     this.element.addEventListener('dblclick', (mouseEvent) => { if ((mouseEvent.target as HTMLElement).closest('.sz-hist')) { this.back = 0; Object.assign(zoom, ZOOM_START); this.dirty = true; } });
     return this;
+  }
+
+  /** Presses TRIGGER on `capture`. In a pause the analysis still holds the last sound: it is forgotten, so that it does not start the capture when input comes again. */
+  private armOrRelease(capture: Capture<AnalysisWindow>): void {
+    this.capture = pressTrigger(capture, isAboveFloorNow());
+    if (this.capture.phase === 'armed' && scan.quiet) scan.forgetSamples();
   }
 
   /** Lights the TRIGGER key while the capture is armed, capturing or frozen. */
@@ -349,7 +360,7 @@ export class ScanalyzersView {
     const live = this.back === 0;
     const end = history.length - this.back;
     const now = history[end - 1];
-    const ago = live ? '' : `-${((this.back * 0.1) | 0)}S`;
+    const ago = live ? '' : `-${Math.floor(this.back * HOP_SECONDS + scan.gapsSince(now?.spectrum))}S`;
     // The screens: now, or the moment at the top of the history after a scroll back.
     this.screen('chords0', ago || ascii(scan.key?.name ?? '--'), 8);
     // SLOW: the guess of the 2 seconds up to the top of the history, and its probability.

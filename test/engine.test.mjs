@@ -112,6 +112,20 @@ for (const rate of [44100, 48000, 96000]) for (const [name, range, key] of [['FU
   });
 }
 
+test('forgotten samples are not in the next window: after a pause only the new sound is there', () => {
+  const loudest = (engine) => Math.max(...engine.history.at(-1).spectrum) * 96 / 255 - 96;
+  const sine = (level, blocks, engine) => { for (let block = 0; block < blocks; block++) { const samples = Float32Array.from({ length: BLOCK_LENGTH }, (_, sampleIndex) => level * Math.sin((2 * Math.PI * 440 * (block * BLOCK_LENGTH + sampleIndex)) / RATE)); engine.push(samples, samples, RATE); } };
+  for (const forgets of [false, true]) {
+    const engine = new ScanEngine();
+    sine(0.5, 94, engine);
+    if (forgets) engine.forgetSamples();
+    const before = engine.history.length;
+    while (engine.history.length === before) sine(0.005, 1, engine);
+    if (forgets) assert.ok(loudest(engine) < -45, `${loudest(engine)}`);
+    else assert.ok(loudest(engine) > -30, 'without it the old sound is still there');
+  }
+});
+
 test('the two ranges are 30 hertz to 16 kilohertz and 20 to 250 hertz', () => {
   assert.deepEqual(FULL_RANGE, { lowestHertz: 30, highestHertz: 16000 });
   assert.deepEqual(BASS_RANGE, { lowestHertz: 20, highestHertz: 250 });
@@ -146,6 +160,35 @@ test('the page keeps the longest time that CM-6 3D shows, at each sample rate', 
     assert.ok(kept >= longest && kept < longest + 2, `${rate}: ${kept.toFixed(1)} seconds kept`);
     assert.equal(scan.displayBassSpectra.length, scan.displaySpectra.length, 'both ranges keep the same time');
   }
+  scan.stop();
+});
+
+test('a gap in the input is counted once, and blocks that come late and then all at once are no gap', async (testContext) => {
+  testContext.mock.timers.enable({ apis: ['setInterval'] });
+  let time = 0;
+  testContext.mock.method(performance, 'now', () => time);
+  globalThis.Worker = class { postMessage() {} terminate() {} };
+  testContext.after(() => { delete globalThis.Worker; });
+  const { scan } = await import('../web/scan.ts');
+  scan.start();
+  const block = new Float32Array(100), spectrum = new Uint8Array(BANDS);
+  const comes = (seconds) => { time += seconds * 1000; scan.push(block, block, 1000); }; // Blocks of 0.1 seconds.
+  comes(5);
+  scan.worker.onmessage({ data: { analysisWindow: { spectrum, bassSpectrum: new Uint8Array(BANDS) }, key: null, bpm: 0, beatInBar: -1 } });
+  assert.equal(scan.gapsSince(spectrum), 0, 'nothing before the first block counts');
+  for (let count = 0; count < 50; count++) comes(count % 2 ? 0.02 : 0.18);
+  assert.equal(scan.gapsSince(spectrum), 0, 'early and late blocks are no gap');
+  comes(2);
+  for (let count = 0; count < 19; count++) comes(0);
+  assert.ok(Math.abs(scan.gapsSince(spectrum)) <= 0.5, `a busy page: ${scan.gapsSince(spectrum)}`);
+  const before = scan.gapsSince(spectrum);
+  time += 10_000;
+  assert.ok(Math.abs(scan.gapsSince(spectrum) - before - 10) < 0.6, 'it grows while nothing comes');
+  comes(20);
+  assert.ok(Math.abs(scan.gapsSince(spectrum) - before - 29.9) < 0.6, 'and stays when input comes again');
+  assert.equal(scan.openGapSeconds, 0);
+  assert.ok(Math.abs(scan.soundSince(spectrum) - 7.1) < 1e-6);
+  assert.equal(scan.gapsSince(new Uint8Array(BANDS)), 0, 'a spectrum that did not come from the worker');
   scan.stop();
 });
 
