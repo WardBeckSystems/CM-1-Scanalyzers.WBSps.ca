@@ -97,7 +97,10 @@ const NO_STYLE_IN_THE_WORKER = {
 export async function startRack() {
   const requireFromShell = createRequire(join(SHELL, 'package.json'));
   const { createServer } = await import(pathToFileURL(join(dirname(requireFromShell.resolve('vite/package.json')), 'dist/node/index.js')).href);
-  const { startChrome, NO_TAP } = await import(pathToFileURL(join(SHELL, 'tools/check-looks.mjs')).href);
+  const looks = await import(pathToFileURL(join(SHELL, 'tools/check-looks.mjs')).href);
+  const { startChrome } = looks;
+  // The rule that shuts the ports of the Tap: in tools/no-tap.mjs of the XTM, and in check-looks.mjs of an XTM from before that file.
+  const NO_TAP = looks.NO_TAP ?? (await import(pathToFileURL(join(SHELL, 'tools/no-tap.mjs')).href).catch(() => ({}))).NO_TAP;
   const vite = await createServer({ root: SHELL, configFile: join(SHELL, 'vite.config.ts'), logLevel: 'error', plugins: [NO_STYLE_IN_THE_WORKER], server: { middlewareMode: true, hmr: false, watch: null } });
   const server = createHttpServer((request, answer) => {
     answer.setHeader('content-security-policy', "default-src 'self' data: blob: 'unsafe-inline' 'unsafe-eval'");
