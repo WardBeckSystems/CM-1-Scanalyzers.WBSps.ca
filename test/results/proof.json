@@ -15,75 +15,126 @@
     "chrome": "159",
     "vite": "8.3.8"
    },
-   "dependencies": "674bb14ca175"
+   "dependencies": "bba697689c12"
   },
   "checks": {
    "format": 1,
    "unit": "checks",
    "status": "pass",
-   "why": "5 ran",
-   "date": "2026-12-28T10:00:49Z",
-   "fingerprint": "4031fa96281ee0253f1991cc6be724be8b5fc54448f3ee12027313c829f5d516",
-   "shellCommit": "79035fb45620088712e332b8bd3c509efa43c865",
-   "moduleCommit": "a4422abb8fc1a9ceae2a538b1bddc374c334de3a",
+   "why": "9 ran",
+   "date": "2026-12-31T06:23:18Z",
+   "fingerprint": "e1dd453fed7128c065c5fcf751ef8c9acbfdc4db7ec8c8e319a060cdf5844f7a",
+   "shellCommit": "b9ffeea9005bfe1d02e7f50dd8909aeb028a77d7",
+   "moduleCommit": "2beb27b94f7e72b80701152c530c66cc25c9204b",
    "tools": {
     "node": "24.11",
     "chrome": "159",
     "vite": "8.3.8"
    },
-   "dependencies": "674bb14ca175"
+   "dependencies": "9ef559f258d9"
   },
   "golden": {
    "format": 1,
    "unit": "golden",
    "status": "pass",
    "why": "2 view(s) as stored",
-   "date": "2026-12-28T10:00:49Z",
-   "fingerprint": "4031fa96281ee0253f1991cc6be724be8b5fc54448f3ee12027313c829f5d516",
-   "shellCommit": "79035fb45620088712e332b8bd3c509efa43c865",
-   "moduleCommit": "a4422abb8fc1a9ceae2a538b1bddc374c334de3a",
+   "date": "2026-12-31T06:23:18Z",
+   "fingerprint": "e1dd453fed7128c065c5fcf751ef8c9acbfdc4db7ec8c8e319a060cdf5844f7a",
+   "shellCommit": "b9ffeea9005bfe1d02e7f50dd8909aeb028a77d7",
+   "moduleCommit": "2beb27b94f7e72b80701152c530c66cc25c9204b",
    "tools": {
     "node": "24.11",
     "chrome": "159",
     "vite": "8.3.8"
    },
-   "dependencies": "674bb14ca175"
+   "dependencies": "9ef559f258d9"
   },
   "links": {
    "format": 1,
    "unit": "links",
    "status": "pass",
-   "why": "4 pages, 22 links, external skipped",
-   "date": "2026-12-28T10:00:49Z",
-   "fingerprint": "4031fa96281ee0253f1991cc6be724be8b5fc54448f3ee12027313c829f5d516",
-   "shellCommit": "79035fb45620088712e332b8bd3c509efa43c865",
-   "moduleCommit": "a4422abb8fc1a9ceae2a538b1bddc374c334de3a",
+   "why": "4 pages (built-in check: relative paths; no anchors, no outside hosts)",
+   "date": "2026-12-31T06:23:18Z",
+   "fingerprint": "e1dd453fed7128c065c5fcf751ef8c9acbfdc4db7ec8c8e319a060cdf5844f7a",
+   "shellCommit": "b9ffeea9005bfe1d02e7f50dd8909aeb028a77d7",
+   "moduleCommit": "2beb27b94f7e72b80701152c530c66cc25c9204b",
    "tools": {
     "node": "24.11",
     "chrome": "159",
     "vite": "8.3.8"
    },
-   "dependencies": "674bb14ca175"
+   "dependencies": "9ef559f258d9"
   },
   "rust": {
    "format": 1,
    "unit": "rust",
    "status": "skipped",
    "why": "no rust/",
-   "date": "2026-12-28T02:05:24Z",
-   "fingerprint": "4031fa96281ee0253f1991cc6be724be8b5fc54448f3ee12027313c829f5d516",
-   "shellCommit": "9c1f19d83f74bc1949a333cf66913442c7a7ad1f",
-   "moduleCommit": "1c194b3b93f0af985e7ccec2628c00582cb7fc4c",
+   "date": "2026-12-31T06:23:18Z",
+   "fingerprint": "e1dd453fed7128c065c5fcf751ef8c9acbfdc4db7ec8c8e319a060cdf5844f7a",
+   "shellCommit": "b9ffeea9005bfe1d02e7f50dd8909aeb028a77d7",
+   "moduleCommit": "2beb27b94f7e72b80701152c530c66cc25c9204b",
    "tools": {
     "node": "24.11",
     "chrome": "159",
     "vite": "8.3.8"
    },
-   "dependencies": "674bb14ca175"
+   "dependencies": "9ef559f258d9"
   }
  },
  "sets": {
-  "674bb14ca175": [
+  "9ef559f258d9": [
+   "SUB MODULE - Scanalyzers.WBSps.ca/.github/workflows/links.yml",
+   "SUB MODULE - Scanalyzers.WBSps.ca/.gitmodules",
+   "SUB MODULE - Scanalyzers.WBSps.ca/LICENSE",
+   "SUB MODULE - Scanalyzers.WBSps.ca/NOTICE",
+   "SUB MODULE - Scanalyzers.WBSps.ca/README.md",
+   "SUB MODULE - Scanalyzers.WBSps.ca/SUB MODULE - CM-1.WBSps.ca",
+   "SUB MODULE - Scanalyzers.WBSps.ca/SUB MODULE - CM-2.WBSps.ca",
+   "SUB MODULE - Scanalyzers.WBSps.ca/SUB MODULE - CM-3.WBSps.ca",
+   "SUB MODULE - Scanalyzers.WBSps.ca/SUB MODULE - CM-4.WBSps.ca",
+   "SUB MODULE - Scanalyzers.WBSps.ca/SUB MODULE - CM-5.WBSps.ca",
+   "SUB MODULE - Scanalyzers.WBSps.ca/SUB MODULE - CM-6.WBSps.ca",
+   "SUB MODULE - Scanalyzers.WBSps.ca/SUB MODULE - CM-7.WBSps.ca",
+   "SUB MODULE - Scanalyzers.WBSps.ca/TEST.md",
+   "SUB MODULE - Scanalyzers.WBSps.ca/docs/bucket.png",
+   "SUB MODULE - Scanalyzers.WBSps.ca/docs/example.ts",
+   "SUB MODULE - Scanalyzers.WBSps.ca/midi/README.md",
+   "SUB MODULE - Scanalyzers.WBSps.ca/midi/profile.json",
+   "SUB MODULE - Scanalyzers.WBSps.ca/module-interface.json",
+   "SUB MODULE - Scanalyzers.WBSps.ca/module.json",
+   "SUB MODULE - Scanalyzers.WBSps.ca/test/browser.test.mjs",
+   "SUB MODULE - Scanalyzers.WBSps.ca/test/engine.test.mjs",
+   "SUB MODULE - Scanalyzers.WBSps.ca/test/golden/scanalyzers-spectrum.json",
+   "SUB MODULE - Scanalyzers.WBSps.ca/test/golden/scanalyzers.json",
+   "SUB MODULE - Scanalyzers.WBSps.ca/test/looks.test.mjs",
+   "SUB MODULE - Scanalyzers.WBSps.ca/test/module-test.json",
+   "SUB MODULE - Scanalyzers.WBSps.ca/test/pitch.test.mjs",
+   "SUB MODULE - Scanalyzers.WBSps.ca/test/rack-page.mjs",
+   "SUB MODULE - Scanalyzers.WBSps.ca/test/reference/flat-bass.png",
+   "SUB MODULE - Scanalyzers.WBSps.ca/test/reference/flat-floor-ceiling.png",
+   "SUB MODULE - Scanalyzers.WBSps.ca/test/reference/flat-full.png",
+   "SUB MODULE - Scanalyzers.WBSps.ca/test/reference/frozen-flat.png",
+   "SUB MODULE - Scanalyzers.WBSps.ca/test/reference/frozen-ridges-bass.png",
+   "SUB MODULE - Scanalyzers.WBSps.ca/test/reference/frozen-ridges.png",
+   "SUB MODULE - Scanalyzers.WBSps.ca/test/reference/ridges-bass-scrolled-back.png",
+   "SUB MODULE - Scanalyzers.WBSps.ca/test/reference/ridges-bass.png",
+   "SUB MODULE - Scanalyzers.WBSps.ca/test/reference/ridges-floor-ceiling.png",
+   "SUB MODULE - Scanalyzers.WBSps.ca/test/reference/ridges-full.png",
+   "SUB MODULE - Scanalyzers.WBSps.ca/test/run.mjs",
+   "SUB MODULE - Scanalyzers.WBSps.ca/web/chords.d.ts",
+   "SUB MODULE - Scanalyzers.WBSps.ca/web/chords.js",
+   "SUB MODULE - Scanalyzers.WBSps.ca/web/engine.ts",
+   "SUB MODULE - Scanalyzers.WBSps.ca/web/fft.ts",
+   "SUB MODULE - Scanalyzers.WBSps.ca/web/glide.ts",
+   "SUB MODULE - Scanalyzers.WBSps.ca/web/index.ts",
+   "SUB MODULE - Scanalyzers.WBSps.ca/web/kit.ts",
+   "SUB MODULE - Scanalyzers.WBSps.ca/web/pitch.ts",
+   "SUB MODULE - Scanalyzers.WBSps.ca/web/scan.ts",
+   "SUB MODULE - Scanalyzers.WBSps.ca/web/scanalyzers.css",
+   "SUB MODULE - Scanalyzers.WBSps.ca/web/worker.ts"
+  ],
+  "bba697689c12": [
    "SUB MODULE - Scanalyzers.WBSps.ca/.github/workflows/links.yml",
    "SUB MODULE - Scanalyzers.WBSps.ca/.gitmodules",
    "SUB MODULE - Scanalyzers.WBSps.ca/CM-1.WBSps.ca",
