@@ -37,6 +37,52 @@ view holds two [CM-14 Real-time Analysers](https://github.com/WardBeckSystems/CM
 To reuse the analysis, take `ScanEngine` (`web/engine.ts`): it needs no page ([the example](docs/example.ts)). The FFT, the
 pitch detector and the chord, key and tempo finders are plain functions too.
 
+## Manual
+
+### What the bucket does
+
+SCANALYZERS looks at music and sound for you. It finds the key, the chords, the notes, the tempo and the spectrum of what the console
+meters. It does not change the sound. The seven faces share one engine: the page takes the metered sound and analyses it each 0.1 s, on
+this computer. So all windows show the same moment, and the wheel moves all of them together in time. The engine works only while the
+bucket is on the screen. It keeps the last five minutes.
+
+CM-1 to CM-4 are on the first tab, CM-5 to CM-7 on the second. The third tab holds the CM-14 and the CM-15. The Audio Tap runs those, and
+they have manuals of their own.
+
+### How to get a signal in
+
+1. Hold the key of INPUT 1 to open the list of inputs.
+2. Pick a source: a sound card, a browser tab that you share, or a flow of the Audio Tap.
+3. Play the source. The meters above the buckets must move.
+4. Open SCANALYZERS. The newest sound comes in at the top of each window.
+5. Turn the wheel on a window to go back in time. Double-click it to go back to now.
+
+You need no Audio Tap for a sound card or a browser tab. You need it for its flows, and for the sweep of the CM-6.
+
+### How to choose a module
+
+| You want to know | Use |
+|---|---|
+| The key of a song, or its chords | CM-1 CHORDS |
+| The melody, or a MIDI (Musical Instrument Digital Interface) file of it | CM-2 NOTES |
+| The tempo, or if a player keeps time | CM-3 RHYTHM |
+| If a guitar is in tune, or how to play a chord | CM-4 GUITAR |
+| The frequency of a hum or a whistle that you hear now | CM-5 SPECTRUM |
+| How the spectrum changes, one short hit, or how long a room rings | CM-6 WATERFALL |
+| If a sound is bright, noisy or compressed | CM-7 ASSAY |
+
+Each module has its full manual in its own repository, and as help over its face in the console.
+
+### Faults
+
+| What you see | Cause | What to do |
+|---|---|---|
+| All windows are empty | No input is selected, or the source is silent | Pick a source at INPUT 1 and play it |
+| The windows do not move, but sound plays | You went back in time | Double-click a window |
+| The history has a gap | The bucket was not on the screen, so the engine did not work | Keep the bucket open while you listen |
+| A quiet source gives no notes and no chords | A sound below about −50 dBFS counts as silence | Turn the source up |
+| The key is wrong just after a new song starts | The key comes from about the last 20 s | Wait 20 s |
+
 ## In its bucket
 
 <!-- made:bucket -->
